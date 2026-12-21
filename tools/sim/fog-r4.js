@@ -55,7 +55,10 @@ const INSTR = `var LOG = [], RR = []; const gtR = planDiscover; planDiscover = f
   var goWhy = {}; const go0 = goTo; goTo = function (u, x, y) { if (watch.includes(u)) { LOG.push(['go', u.id, x, y]); const w = new Error().stack.split('\\n').slice(2, 4).map((s) => s.trim().replace(/^at /, '').replace(/ .*/, '')).join('<'); goWhy[w] = (goWhy[w] || 0) + 1; } return go0.apply(this, arguments); };
   var snap = () => JSON.stringify([watch.map((u) => [u.alive, u.x, u.y, u.order.type, u.order.x, u.order.y, u.dest ? [u.dest.x, u.dest.y] : null, u.path ? u.path.length : -1, u.pathIdx || 0, u.path && u.path[u.pathIdx || 0] ? [u.path[u.pathIdx || 0].x, u.path[u.pathIdx || 0].y] : null, u.target ? u.target.id : null, u.needPath ? 1 : 0]), LOG.splice(0)]);
   var meas = { stuckT: 0, jamT: 0, done: {} }; var last = new Map();
-  var measure = (goalR) => { for (const u of watch) { if (!u.alive) continue; if (u.stuckN > 0) meas.stuckT += 1 / 30; const p = last.get(u.id); if (u.dest && p && Math.hypot(u.x - p[0], u.y - p[1]) < 0.05) meas.jamT += 1 / 30; last.set(u.id, [u.x, u.y]); if (meas.done[u.id] === undefined && Math.hypot(u.x - goal.x, u.y - goal.y) < goalR) meas.done[u.id] = G.t - T0; } };`;
+  var measure = (goalR) => { for (const u of watch) { if (!u.alive) continue; if (u.stuckN > 0) meas.stuckT += 1 / 30; const p = last.get(u.id); if (u.dest && p && Math.hypot(u.x - p[0], u.y - p[1]) < 0.05) meas.jamT += 1 / 30; last.set(u.id, [u.x, u.y]); const sl = slot.get(u.id); if (meas.done[u.id] === undefined && (sl ? Math.hypot(u.x - sl[0], u.y - sl[1]) < CELL * 1.5 && !u.dest : Math.hypot(u.x - goal.x, u.y - goal.y) < goalR)) meas.done[u.id] = G.t - T0; } };
+  // (R4: arrival is each unit at its own place in the formation (its order's point as given, within 1.5 cells, and no longer moving);
+  // a unit that never had one, a helicopter, by the goal radius)
+  var slot = new Map(); var keepSlots = () => { for (const u of watch) if (!slot.has(u.id) && u.order && u.order.type === 'move' && u.order.x !== undefined && !isAirborne(u)) slot.set(u.id, [u.order.x, u.order.y]); };`;
 
 // Paired worlds in lockstep. setup defines watch (units watched: side 0's and allies'), goal, cells, an order; change: B and C only.
 const ONLY = (process.argv.find((a, i) => process.argv[i - 1] === '--only')) || null;   // (run only the scenes whose name holds this)
@@ -64,7 +67,7 @@ function lockstep(name, seed, setup, change, o = {}) {
   const W = { A: load(seed, o.sides, o.map), B: load(seed, o.sides, o.map), C: load(seed, o.sides, o.map) };
   let burn = 0;
   for (const k of ['B', 'C', 'A']) burn = W[k](`${k === 'C' ? 'FOG_PLAN = false;' : ''} ${setup}; refresh(); SPLIT = true; var id0 = G.nextId, g0 = gN; ${k !== 'A' ? change : `for (let i = 0; i < ${burn}; i++) Math.random()`}; var nChange = gN - g0; for (const e of G.entities) if (e.kind === 'unit' && e.id >= id0 && !watch.includes(e)) e.alive = false; G.entities = G.entities.filter((e) => e.alive);   /* (the crews of what fell: B only) */
-    var held = G.entities.filter((e) => watch.includes(e)); G.entities = G.entities.filter((e) => !watch.includes(e)); refresh(); step(${o.settle === undefined ? 12 : o.settle}); G.entities.push(...held); G.nextId = 900000; var gSettle = gN; reseed(5);   /* (the watched units held out of the world while the fall settles) */ G.planRerouted = 0; ${INSTR}; var unseen0 = !sees(cells); var T0 = G.t; ${o.order || 'commandMove(watch, goal.x, goal.y)'}; nChange`) || burn;
+    var held = G.entities.filter((e) => watch.includes(e)); G.entities = G.entities.filter((e) => !watch.includes(e)); refresh(); step(${o.settle === undefined ? 12 : o.settle}); G.entities.push(...held); G.nextId = 900000; var gSettle = gN; reseed(5);   /* (the watched units held out of the world while the fall settles) */ G.planRerouted = 0; ${INSTR}; var unseen0 = !sees(cells); var T0 = G.t; ${o.order || 'commandMove(watch, goal.x, goal.y)'}; keepSlots(); nChange`) || burn;
   const maxT = o.secs || 240, goalR = (o.goalR || 6) * 24;
   let sawTick = null, firstDiff = null, diffAfter = null, tick = 0, doneTick = { B: null, C: null, A: null };
   for (; tick < maxT * 30; tick++) {
@@ -145,9 +148,9 @@ const BR = `var crosses = (s, a, b) => { MOVER = null; PLAN = null; const p = fi
    var wy = goal.y > start.y ? (sp.cy + sp.h + 1) * CELL + 12 : (sp.cy - 2) * CELL + 12, watcher = tough(mk('rifle', 1, mx * CELL + 12, wy)); watcher.cstance = 'holdfire'`;
 console.log('== 3 completion: a bridge with another to cross; helicopters ==');
 lockstep('a bridge span down out of sight, another bridge to cross (all arrive)', 29, BR, `breakSpan(sp, watcher)`, { map: 'twinlakes', sides: [{ faction: 'allies', ally: 0 }, { faction: 'soviets', ally: 1 }], goalR: 4, secs: 400, noA: false });
-{ const r = RESULTS[RESULTS.length - 1]; ok(r.B.arrived === r.B.n && r.C.arrived === r.C.n, `bridge completion: every unit arrives by the other bridge (B ${r.B.arrived}/${r.B.n} in ${r.B.done} s, R2 rules ${r.C.arrived}/${r.C.n} in ${r.C.done} s; unchanged A ${r.A.done} s)`); }
-{ const r = RESULTS[4]; ok(r.B.arrived === r.B.n && r.A.arrived === r.A.n, `helicopter completion: both reach a reachable spot in both worlds (A ${r.A.arrived}/${r.A.n} in ${r.A.done} s, B ${r.B.arrived}/${r.B.n} in ${r.B.done} s)`); }
-for (const r of RESULTS.slice(0, 4)) ok(r.B.arrived === r.B.n || (r.name.includes('gap') && r.B.arrived >= r.B.n * 0.75), `${r.name}: completion in B: ${r.B.arrived} of ${r.B.n} arrive (in ${r.B.done} s; R2 rules ${r.C.arrived} in ${r.C.done} s; unchanged ${r.A.arrived} in ${r.A.done} s); stuck ${r.B.stuck} unit-s (R2 ${r.C.stuck}), jammed ${r.B.jam} unit-s (R2 ${r.C.jam})`);
+{ const r = RESULTS[RESULTS.length - 1]; if (!r.skipped) ok(r.B.arrived === r.B.n && r.C.arrived === r.C.n, `bridge completion: every unit arrives by the other bridge (B ${r.B.arrived}/${r.B.n} in ${r.B.done} s, R2 rules ${r.C.arrived}/${r.C.n} in ${r.C.done} s; unchanged A ${r.A.done} s)`); }
+{ const r = RESULTS[4]; if (!r.skipped) ok(r.B.arrived === r.B.n && r.A.arrived === r.A.n, `helicopter completion: both reach a reachable spot in both worlds (A ${r.A.arrived}/${r.A.n} in ${r.A.done} s, B ${r.B.arrived}/${r.B.n} in ${r.B.done} s)`); }
+for (const r of RESULTS.slice(0, 4).filter((r) => !r.skipped)) ok(r.B.arrived === r.B.n || (r.name.includes('gap') && r.B.arrived >= r.B.n * 0.75), `${r.name}: completion in B: ${r.B.arrived} of ${r.B.n} arrive (in ${r.B.done} s; R2 rules ${r.C.arrived} in ${r.C.done} s; unchanged ${r.A.arrived} in ${r.A.done} s); stuck ${r.B.stuck} unit-s (R2 ${r.C.stuck}), jammed ${r.B.jam} unit-s (R2 ${r.C.jam})`);
 
 console.log('== 2 formations of 4, 12, 24, 48, 96 ==');
 const SIZES = QUICK ? [4, 24] : [4, 12, 24, 48, 96];

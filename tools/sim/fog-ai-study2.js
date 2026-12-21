@@ -34,8 +34,26 @@ if (process.argv.includes('--analyze')) {
   const firstAny = (g, i) => { const v = g.first.map((f) => f[i]).filter((x) => x !== null); return v.length ? Math.min(...v) / 60 : null; };
   const MEAS = [['Games decided (1 = a winner)', (g) => (g.over ? 1 : 0)], ['Minutes to the end', (g) => g.t / 60], ['Units destroyed, all sides', (g) => tot(g, 'killed')],
     ['Structures destroyed, all sides', (g) => tot(g, 'bldKilled')], ['Credits harvested, all sides (thousands)', (g) => tot(g, 'harvested') / 1000], ['Units built, all sides', (g) => tot(g, 'units')],
-    ['First enemy unit destroyed (minute)', (g) => firstAny(g, 0)], ['First enemy structure destroyed (minute)', (g) => firstAny(g, 1)]];
+    ['First enemy unit destroyed (minute)', (g) => firstAny(g, 0)], ['First enemy structure destroyed (minute)', (g) => firstAny(g, 1)],
+    ['Ground explored at 10 min, mean of the teams (%)', (g) => (g.study && g.study.explored[0].length > 1 ? (g.study.explored[0][1] + g.study.explored[1][1]) / 2 : null)],
+    ['Aiming at a unit out of the team\'s sight (% of aim samples)', (g) => (g.study && g.study.aimU[0] + g.study.aimU[1] ? 100 * (g.study.blindU[0] + g.study.blindU[1]) / (g.study.aimU[0] + g.study.aimU[1]) : null)],
+    ['Aiming at a structure out of sight: remembered bases (% of aim samples)', (g) => (g.study && g.study.aimB[0] + g.study.aimB[1] ? 100 * (g.study.blindB[0] + g.study.blindB[1]) / (g.study.aimB[0] + g.study.aimB[1]) : null)],
+    ['Ordered ground units that had not moved in 5 s (% of samples)', (g) => (g.study && g.study.moving[0] + g.study.moving[1] ? 100 * (g.study.stalled[0] + g.study.stalled[1]) / (g.study.moving[0] + g.study.moving[1]) : null)],
+    ['Units alive at the end, all sides', (g) => g.alive.reduce((x, a) => x + a.units, 0)]];
+  // (Phase 2.16) Each tree on its own: decided games and the winner by start, by faction, with 95% Wilson intervals.
+  const wilson = (k, n) => { if (!n) return '-'; const z = 1.96, p = k / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return `${(100 * p).toFixed(1)}% (${(100 * Math.max(0, c - h)).toFixed(1)} to ${(100 * Math.min(1, c + h)).toFixed(1)})`; };
+  const treeTable = (name, G2) => {
+    const o = [`## ${name}: ${G2.length} games, tree ${G2[0] && G2[0].tree}\n`, '| Group | Games | Decided | Won by the team on start 0 (of decided) |', '|---|---|---|---|'];
+    const groups = new Map([['All', G2]]);
+    for (const g of G2) for (const k of [g.layout, 'diff ' + g.diff, 'map ' + g.map]) { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(g); }
+    for (const [k, v] of groups) { const d = v.filter((g) => g.over); o.push(`| ${k} | ${v.length} | ${wilson(d.length, v.length)} | ${wilson(d.filter((g) => g.over.winner === 0).length, d.length)} |`); }
+    o.push('', '| Lineup (team A first) | Decided games | Team A wins |', '|---|---|---|');
+    const lin = new Map(); for (const g of G2) { const k = [g.a, g.b].sort().join(' v '); if (!lin.has(k)) lin.set(k, []); lin.get(k).push(g); }
+    for (const [k, v] of lin) { const first = k.split(' v ')[0], d = v.filter((g) => g.over); o.push(`| ${k} | ${d.length} of ${v.length} | ${k.split(' v ')[0]}: ${wilson(d.filter((g) => (g.a === first ? 0 : 1) === g.over.winner).length, d.length)} |`); }
+    o.push(''); return o;
+  };
   const out = [`# Paired computer battles: ${path.basename(fa)} (baseline) against ${path.basename(fb)}\n`, `${pairs.length} paired games. Trees: ${A[0] && A[0].tree} against ${pairs[0] && pairs[0][1].tree}.\n`];
+  out.push(...treeTable('Baseline ' + path.basename(fa), A), ...treeTable('Other ' + path.basename(fb), [...mB.values()]));
   const strata = new Map([['All games', pairs]]);
   for (const p of pairs) for (const k of [p[0].layout, 'diff ' + p[0].diff]) { if (!strata.has(k)) strata.set(k, []); strata.get(k).push(p); }
   for (const [name, P] of strata) {
@@ -72,12 +90,36 @@ if (process.argv.includes('--one')) {   // (one game in this process: --one <jso
     const first = [[null, null], [null, null]], prev = [[0, 0], [0, 0]];
     const tk = (a, k) => G.teams.filter((t) => t.ally === a).reduce((x, t) => x + t.stats[k], 0);
     const marks = [], N = Math.round(${+g.minutes} * 60 * 30);
+    // (Phase 2.16) Samples every 5 s, worked out here the same way on every tree (not by the tree's own fog code): each team's
+    // sight (circles of def.sight from its units and structures), ground explored, units aiming at a target out of their team's
+    // sight (a unit, or a structure: attacks on remembered bases), units ordered somewhere that have not moved, units by kind.
+    const S = { samples: 0, explored: [[], []], blindU: [0, 0], blindB: [0, 0], aimU: [0, 0], aimB: [0, 0], stalled: [0, 0], moving: [0, 0], last: new Map() };
+    const sightOfTeam = (a) => { const v = new Uint8Array(NCELLS); for (const e of G.entities) { if (!e.alive || !e.def || G.teams[e.team].ally !== a) continue; const r = (e.def.sight || (e.kind === 'bld' ? 4 : 0)); if (!r) continue; const cx = e.x / CELL, cy = e.y / CELL; for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(MAP - 1, Math.ceil(cy + r)); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(MAP - 1, Math.ceil(cx + r)); x++) if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 <= r * r) v[y * MAP + x] = 1; } return v; };
+    const sample = () => {
+      S.samples++;
+      const sv = [sightOfTeam(0), sightOfTeam(1)];
+      for (const a of [0, 1]) { let n = 0; for (const t of G.teams) if (t.ally === a) { const f = G.fog[t.id]; for (let c = 0; c < f.length; c++) if (f[c]) n++; break; } S.explored[a].push(Math.round(100 * n / NCELLS)); }
+      for (const u of G.entities) {
+        if (!u.alive || u.kind !== 'unit' || !G.teams[u.team]) continue;
+        const a = G.teams[u.team].ally; if (a !== 0 && a !== 1) continue;
+        const tg = u.target;
+        if (tg && tg.alive && G.teams[tg.team] && G.teams[tg.team].ally !== a) {
+          const seen = tg.kind === 'bld' ? (() => { for (let y = tg.cy; y < tg.cy + tg.h; y++) for (let x = tg.cx; x < tg.cx + tg.w; x++) if (sv[a][y * MAP + x]) return true; return false; })() : !!sv[a][Math.max(0, Math.min(MAP - 1, (tg.y / CELL) | 0)) * MAP + Math.max(0, Math.min(MAP - 1, (tg.x / CELL) | 0))];
+          if (tg.kind === 'bld') { S.aimB[a]++; if (!seen) S.blindB[a]++; } else { S.aimU[a]++; if (!seen) S.blindU[a]++; }
+        }
+        const p = S.last.get(u.id);
+        if (u.dest && !u.def.fly) { S.moving[a]++; if (p && Math.hypot(u.x - p[0], u.y - p[1]) < 3) S.stalled[a]++; }
+        S.last.set(u.id, [u.x, u.y]);
+      }
+    };
     for (let i = 1; i <= N && !G.over; i++) {
       update(1 / 30);
       if (i % 30 === 0) for (const a of [0, 1]) { if (first[a][0] === null && tk(a, 'killed') > prev[a][0]) first[a][0] = Math.round(G.t); if (first[a][1] === null && tk(a, 'bldKilled') > prev[a][1]) first[a][1] = Math.round(G.t); }
+      if (i % 150 === 0) sample();
       if (i % (5 * 60 * 30) === 0) marks.push({ m: Math.round(G.t / 60), s: G.teams.map((t) => Object.assign({ ally: t.ally }, t.stats)) });
     }
-    return JSON.stringify({ t: Math.round(G.t), over: G.over ? { winner: G.over.winner } : null, end: G.teams.map((t) => Object.assign({ ally: t.ally, faction: t.faction, diff: t.diffKey || null }, t.stats)), first, marks,
+    return JSON.stringify({ t: Math.round(G.t), over: G.over ? { winner: G.over.winner } : null, end: G.teams.map((t) => Object.assign({ ally: t.ally, faction: t.faction, diff: t.diffKey || null }, t.stats)), first, marks, study: { samples: S.samples, explored: S.explored.map((v) => v.filter((x, k) => k % 12 === 11)), blindU: S.blindU, blindB: S.blindB, aimU: S.aimU, aimB: S.aimB, stalled: S.stalled, moving: S.moving },
+      byKind: G.teams.map((t) => { const k = {}; for (const e of G.entities) if (e.alive && e.kind === 'unit' && e.team === t.id) { const c = e.def.fly ? 'air' : e.def.naval ? 'naval' : e.cls || 'other'; k[c] = (k[c] || 0) + 1; } return k; }),
       alive: G.teams.map((t) => ({ units: G.entities.filter((e) => e.alive && e.kind === 'unit' && e.team === t.id).length, structures: G.entities.filter((e) => e.alive && e.kind === 'bld' && e.team === t.id).length })) });
   })()`));
   const tree = (() => { try { return cp.execSync('git -C ' + JSON.stringify(root) + ' rev-parse --short HEAD').toString().trim(); } catch (_) { return '?'; } })();
