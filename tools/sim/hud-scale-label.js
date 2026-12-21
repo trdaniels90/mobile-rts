@@ -1,6 +1,6 @@
 // Interface scale transparency (Phase 2.13, owner): node tools/sim/hud-scale-label.js <repo> <out> [--port N] [--configs n1080,w720]
 //   [--shots none]
-// The Options label shows the effective scale where the screen holds the factor below the setting ("150% requested · 120% effective"),
+// The Options label shows the effective scale where the screen holds the factor below the setting ("150% · 120% effective"; tooltip "150% requested, 120% effective: limited by this window's height"),
 // and ui.js hudScaleInfo() reports { requested, requestedK, effective, limitedBy, hud4, css, dpr }. Three variables kept apart:
 //   - Windows display scaling: the CSS viewport and DPR the browser is given (screen = viewport: a maximised window);
 //   - the browser's DPR alone: the same CSS size at another DPR (1920x1080 at 1, 1.5 and 2);
@@ -48,8 +48,9 @@ const check = (good, msg) => { ok = ok && !!good; console.log(`${good ? 'ok  ' :
 const expK = (k, w, h) => { if (k <= 1) return k; const sbw = Math.min(420, Math.max(262, 0.28 * h)), hu = Math.min(1.4, Math.max(0.86, 0.000926 * h)), rel = Math.max(sbw / (0.28 * h), hu / (0.000926 * h)); return Math.round(Math.max(1, Math.min(k, 0.22 * w / sbw, 1.2 / rel)) * 1000) / 1000; };
 const autoK = (w, h, dpr) => (Math.max(h, w * 9 / 16) * dpr >= 2000 && dpr < 1.2 ? 1.25 : 1);   // (screen = viewport)
 const wantLabel = (sc, req, eff) => { const R = Math.round(req * 100), E = Math.round(eff * 100);
-  if (R !== E) { const s = `${R}% requested · ${E}% effective`; return 'Interface scale: ' + (sc === 'auto' ? `Auto (${s})` : s); }
+  if (R !== E) return 'Interface scale: ' + (sc === 'auto' ? 'Auto ' : '') + `${R}% · ${E}% effective`;
   return 'Interface scale: ' + (sc === 'auto' ? `Auto (${R}%)` : sc + '%') + (sc === '125' ? ' (recommended for 4K)' : ''); };
+const wantTitle = (req, eff, by) => { const R = Math.round(req * 100), E = Math.round(eff * 100); return R === E ? '' : `${R}% requested, ${E}% effective: limited by this window's ${by}`; };
 
 (async () => {
   fs.mkdirSync(path.join(out, 'shots'), { recursive: true });
@@ -68,7 +69,8 @@ const wantLabel = (sc, req, eff) => { const R = Math.round(req * 100), E = Math.
     return { p, ctx };
   };
   const read = (p) => p.evaluate(() => { const bt = document.getElementById('hudScaleBtn'), r = bt.getBoundingClientRect();
-    return { hk: getComputedStyle(document.documentElement).getPropertyValue('--hk').trim() || '-', info: window.hudScaleInfo(), label: bt.textContent, hidden: bt.hidden, btnH: Math.round(r.height), btnW: Math.round(r.width), lines: Math.round(r.height / parseFloat(getComputedStyle(bt).lineHeight || 16)) }; });
+    const pan = document.getElementById('panBtn').getBoundingClientRect();
+    return { hk: getComputedStyle(document.documentElement).getPropertyValue('--hk').trim() || '-', info: window.hudScaleInfo(), label: bt.textContent, title: bt.title, hidden: bt.hidden, btnH: Math.round(r.height), btnW: Math.round(r.width), panH: Math.round(pan.height) }; });
   const optionsOpen = (p) => p.evaluate(() => { const m = document.getElementById('menu'); m.hidden = false; const v = document.querySelector('#menu button[data-view="options"]'); v.click(); });
   const rows = [];
 
@@ -85,7 +87,7 @@ const wantLabel = (sc, req, eff) => { const R = Math.round(req * 100), E = Math.
         const bb = await p.evaluate(() => { const r = document.getElementById('hudScaleBtn').getBoundingClientRect(), q = document.getElementById('hudScaleStatus').getBoundingClientRect(); return { x: Math.max(0, r.left - 40), y: Math.max(0, r.top - 40), width: Math.min(innerWidth - Math.max(0, r.left - 40), r.width + 80), height: Math.min(innerHeight - Math.max(0, r.top - 40), q.bottom - r.top + 80) }; });
         await p.screenshot({ path: path.join(out, 'shots', `options-${id}-${w}x${h}@${dpr}-150-crop.png`), clip: bb });
       }
-      check(!s.hidden && s.label === wantLabel('150', 1.5, s.info.effective), `${id} ${what}: Options at 150% (menu, before a battle) reads "${s.label}" (button ${s.btnW}x${s.btnH} px), info ${JSON.stringify(s.info)}`);
+      check(!s.hidden && s.label === wantLabel('150', 1.5, s.info.effective) && s.title === wantTitle(1.5, s.info.effective, s.info.limitedBy) && s.btnH === s.panH, `${id} ${what}: Options at 150% (menu, before a battle) reads "${s.label}", tooltip "${s.title}"; button ${s.btnW}x${s.btnH} px, one line like Scroll speed's (${s.panH} px): ${s.btnH === s.panH}; info ${JSON.stringify(s.info)}`);
       await ctx.close();
     }
     // ---- one battle, every scale ----
@@ -111,7 +113,7 @@ const wantLabel = (sc, req, eff) => { const R = Math.round(req * 100), E = Math.
       const cardOk = !ref || card === ref[1];
       const lim = i.effective < i.requestedK - 1e-9;
       const infoOk = i.hud4 === true && i.requested === (sc === 'auto' ? 'auto' : +sc / 100) && Math.abs(i.requestedK - reqK) < 1e-9 && i.css.w === w && i.css.h === h && Math.abs(i.dpr - dpr) < 1e-9 && (lim ? (i.limitedBy === 'width' || i.limitedBy === 'height') : i.limitedBy === null);
-      const labelOk = s.label === wantLabel(sc, reqK, i.effective);
+      const labelOk = s.label === wantLabel(sc, reqK, i.effective) && s.title === wantTitle(reqK, i.effective, i.limitedBy);
       const row = { config: id, what, css: `${w}x${h}`, dpr, physical: `${Math.round(w * dpr)}x${Math.round(h * dpr)}`, scale: sc, hk: s.hk, info: i, label: s.label, card, longTab, p212: ref ? { hk: ref[0], card: ref[1] } : null, formulaK: eK, factorOk, cardOk, infoOk, labelOk };
       rows.push(row);
       check(factorOk && cardOk && infoOk && labelOk, `${id} ${w}x${h}@${dpr} scale ${sc}: --hk ${s.hk} (formula ${eK}${ref ? ', Phase 2.12 ' + ref[0] : ''}), card ${card}${ref ? ' (Phase 2.12 ' + ref[1] + ')' : ''}, limitedBy ${i.limitedBy}, label "${s.label}"`);
@@ -131,12 +133,12 @@ const wantLabel = (sc, req, eff) => { const R = Math.round(req * 100), E = Math.
     const c = await read(p);
     await p.setViewportSize({ width: 1920, height: 1080 }); await p.waitForTimeout(700);
     const d = await read(p);
-    check(a.label === 'Interface scale: 150% requested · 120% effective' && c.label === 'Interface scale: 150%' && c.info.effective === 1.5 && d.label === a.label,
+    check(a.label === 'Interface scale: 150% · 120% effective' && a.title === "150% requested, 120% effective: limited by this window's height" && c.title === '' && c.label === 'Interface scale: 150%' && c.info.effective === 1.5 && d.label === a.label,
       `resize with Options open: 1920x1080 "${a.label}" -> 3840x2160 "${c.label}" (k ${c.info.effective}) -> 1920x1080 "${d.label}"`);
     // a real click on the button: 150 -> auto -> 100 -> 125 -> 150
     const seq = [];
     for (let n = 0; n < 4; n++) { await p.click('#hudScaleBtn'); await p.waitForTimeout(300); const s = await read(p); seq.push(`${s.info.requested}: "${s.label}" k ${s.hk}`); }
-    check(seq[0].startsWith('auto: "Interface scale: Auto (100%)"') && seq[1].startsWith('1: "Interface scale: 100%"') && seq[2].startsWith('1.25: "Interface scale: 125% requested · 120% effective"') && seq[3].startsWith('1.5: "Interface scale: 150% requested · 120% effective"'),
+    check(seq[0].startsWith('auto: "Interface scale: Auto (100%)"') && seq[1].startsWith('1: "Interface scale: 100%"') && seq[2].startsWith('1.25: "Interface scale: 125% · 120% effective"') && seq[3].startsWith('1.5: "Interface scale: 150% · 120% effective"'),
       `the button, clicked (1920x1080 at 1): ${seq.join('; ')}`);
     check(!p.errs.length, 'no page errors (resize/click)');
     await ctx.close();
@@ -173,7 +175,8 @@ const wantLabel = (sc, req, eff) => { const R = Math.round(req * 100), E = Math.
     const { p, ctx } = await open({ w: 1920, h: 1080, dpr: 1, sw: 3840, sh: 2160, scale: 'auto' });
     await optionsOpen(p); await p.waitForTimeout(500);
     const e = await read(p);
-    check(e.label === `Interface scale: Auto (125% requested · ${Math.round(e.info.effective * 100)}% effective)` && e.info.effective < 1.25 && e.info.limitedBy, `Auto on a 4K screen (3840x2160 at 1) in a 1920x1080 window: "${e.label}" (k ${e.hk}, limitedBy ${e.info.limitedBy})`);
+    if (SHOTS !== 'none') { const bb = await p.evaluate(() => { const r = document.getElementById('hudScaleBtn').getBoundingClientRect(); return { x: r.left - 40, y: r.top - 40, width: r.width + 80, height: r.height + 80 }; }); await p.screenshot({ path: path.join(out, 'shots', 'options-auto-4kscreen-1920x1080window-crop.png'), clip: bb }); }
+    check(e.label === `Interface scale: Auto 125% · ${Math.round(e.info.effective * 100)}% effective` && e.info.effective < 1.25 && e.info.limitedBy && e.btnH === e.panH, `Auto on a 4K screen (3840x2160 at 1) in a 1920x1080 window: "${e.label}", tooltip "${e.title}" (k ${e.hk}, limitedBy ${e.info.limitedBy}; one line ${e.btnH === e.panH})`);
     await ctx.close();
   }
   // ---- phones and HUD3: no button, nothing applied ----

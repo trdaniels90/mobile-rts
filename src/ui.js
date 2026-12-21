@@ -4421,19 +4421,22 @@ function draw() {
     if (!HUD4) return;
     const k = Math.round(hudScaleK() * 1000) / 1000;
     if (document.documentElement.style.getPropertyValue('--hk') !== String(k)) document.documentElement.style.setProperty('--hk', String(k));
-    const btn = document.getElementById('hudScaleBtn'); if (btn) btn.textContent = hudScaleLabel();   // (the effective size follows the window: Options open while it is resized)
+    const btn = document.getElementById('hudScaleBtn'); if (btn) { btn.textContent = hudScaleLabel(); btn.title = hudScaleTitle(); }   // (the effective size follows the window: Options open while it is resized)
     try { layout(); } catch (_) {}
   }
-  // The Options label. Where the screen holds the factor below the setting (Phase 2.13, owner), both are shown:
-  // "Interface scale: 150% requested · 120% effective" (Auto: "Auto (125% requested · 120% effective)"); otherwise as before.
+  // The Options label. Where the screen holds the factor below the setting (Phase 2.13, owner), both are shown, short enough for
+  // the button's one line: "Interface scale: 150% · 120% effective" (Auto: "Auto 125% · 120% effective"); the button's tooltip
+  // says it in full ("150% requested, 120% effective: ..."). Otherwise as before. (hudScaleTitle: the tooltip, '' when not held.)
   function hudScaleLabel() {
     const i = hudScaleInfo(), req = Math.round(i.requestedK * 100), eff = Math.round(i.effective * 100);
-    if (i.hud4 && eff !== req) {
-      const s = req + '% requested · ' + eff + '% effective';
-      return 'Interface scale: ' + (hudScale === 'auto' ? 'Auto (' + s + ')' : s);
-    }
+    if (i.hud4 && eff !== req) return 'Interface scale: ' + (hudScale === 'auto' ? 'Auto ' : '') + req + '% · ' + eff + '% effective';
     const k = hudScale === 'auto' ? 'Auto (' + req + '%)' : hudScale + '%';
     return 'Interface scale: ' + k + (hudScale === '125' ? ' (recommended for 4K)' : '');
+  }
+  function hudScaleTitle() {
+    const i = hudScaleInfo(), req = Math.round(i.requestedK * 100), eff = Math.round(i.effective * 100);
+    if (!i.hud4 || eff === req) return '';
+    return req + '% requested, ' + eff + '% effective: limited by this window\'s ' + (i.limitedBy === 'width' ? 'width' : 'height');
   }
   // A change of device pixel ratio alone (a window moved to a screen with other scaling, browser zoom) may come without a resize:
   // Auto reads it, so the factor and the label are made again; the query is set afresh for the new ratio each time.
@@ -4723,7 +4726,7 @@ function draw() {
     $('aftermathBtn').textContent = 'Battlefield effects: ' + amLevel[0].toUpperCase() + amLevel.slice(1);
     $('saaLinesBtn').textContent = 'Assignment lines: ' + (saaLines ? 'on' : 'off'); $('saaLinesBtn').setAttribute('aria-pressed', String(saaLines));
     $('mouseBtn').textContent = 'Mouse: ' + (modernMouse() ? 'modern (right click orders)' : 'legacy (left click orders)'); $('mouseBtn').setAttribute('aria-pressed', String(modernMouse()));
-    $('hudScaleBtn').hidden = $('hudScaleStatus').hidden = !HUD4; $('hudScaleBtn').textContent = hudScaleLabel();
+    $('hudScaleBtn').hidden = $('hudScaleStatus').hidden = !HUD4; $('hudScaleBtn').textContent = hudScaleLabel(); $('hudScaleBtn').title = hudScaleTitle();
     $('edgeBtn').textContent = 'Edge scroll: ' + (edgeOn ? 'on' : 'off'); $('edgeBtn').setAttribute('aria-pressed', String(edgeOn));
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));

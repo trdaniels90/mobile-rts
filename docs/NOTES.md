@@ -7200,10 +7200,12 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     caps, so 1080p and 1440p never changed: "Interface scale (finding...)" under Phase 2.7.)
     - **Effective scale shown (Phase 2.13, owner: "Show the effective interface scale when the requested setting is limited by
       screen dimensions"):** where `SB_MAX` or `SB_TALL` holds the factor below the setting, the Options button reads
-      "Interface scale: 150% requested · 120% effective" (Auto: "Interface scale: Auto (125% requested · 120% effective)"); otherwise
-      it reads as before ("Interface scale: 150%", "125% (recommended for 4K)", "Auto (100%)"). Percentages are rounded, the label
-      shows both only when the rounded numbers differ (4K at Windows 125%, 150%: "137% effective"). Only the button's text changes:
-      no layout, no factor, no portrait or radar change. It follows the window live: `hudScaleApply` (every resize, a change of the
+      "Interface scale: 150% · 120% effective" (Auto: "Interface scale: Auto 125% · 120% effective"), and its tooltip says it in full:
+      "150% requested, 120% effective: limited by this window's height" (or width). The owner's example wording, "150% requested ·
+      120% effective", took the button to two lines (332 CSS px wide at every screen size), so the shorter form keeps it on one
+      line like the other Options buttons. Otherwise it reads as before ("Interface scale: 150%", "125% (recommended for 4K)",
+      "Auto (100%)"). Percentages are rounded; both are shown only when the rounded numbers differ (4K at Windows 125%, 150%: "137%
+      effective"). Only the button's text and tooltip change: no layout, no factor, no portrait or radar change. It follows the window live: `hudScaleApply` (every resize, a change of the
       setting) writes it, and a change of device pixel ratio alone is watched with a `(resolution: Ndppx)` media query, re-armed
       for the new ratio each time (`hudScaleDprWatch`; headless Chromium fires no change event for an emulated DPR change, so the
       test dispatches it on the game's own query). Phones and HUD3 (`?hud=r3`) have no Interface scale: the button stays hidden.
