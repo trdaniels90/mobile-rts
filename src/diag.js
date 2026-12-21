@@ -1103,6 +1103,24 @@ const DiagProf = (() => {
     o.resolution = { css: innerWidth + 'x' + innerHeight, devicePixelRatio: devicePixelRatio || 1, screen: screen.width + 'x' + screen.height, physicalEstimate: Math.round(screen.width * (devicePixelRatio || 1)) + 'x' + Math.round(screen.height * (devicePixelRatio || 1)),
       internal: Object.entries(w.dims).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' (' + Math.round(v / n * 100) + '% of frames)'), hud: hudInfo(),
       note: 'devicePixelRatio = Windows display scaling x browser zoom (not separable in a page); internal = the game canvas and WebGL buffer in device px' };
+    // (Phase 2.14: the run's conditions in one place, read at the end of the window: the display refresh (estimated, above), the
+    // framebuffer actually drawn into, whether GPU timing exists in this browser at all, the game's automatic resolution step and
+    // the lighting step. Read only; nothing here changes the game.)
+    o.state = (() => {
+      const st = {};
+      try {
+        const gc = document.getElementById('game'), glc = document.getElementById('gl'), cssW = gc ? parseFloat(gc.style.width) || gc.clientWidth : 0;
+        const gameDpr = gc && cssW ? r2(gc.width / cssW) : null, native = devicePixelRatio || 1;
+        let ctx = null; try { ctx = glc && (glc.getContext('webgl2') || glc.getContext('webgl')); } catch (_) {}
+        st.refreshHz = o.pacing && o.pacing.refreshHz != null ? o.pacing.refreshHz : null;
+        st.framebuffer = { game: gc ? gc.width + 'x' + gc.height : null, glCanvas: glc ? glc.width + 'x' + glc.height : null, glDrawingBuffer: ctx ? ctx.drawingBufferWidth + 'x' + ctx.drawingBufferHeight : null };
+        const exts = ctx && ctx.getSupportedExtensions ? ctx.getSupportedExtensions() || [] : [];
+        st.gpuTiming = { available: exts.includes('EXT_disjoint_timer_query_webgl2'), readings: w.gpu.length };
+        st.autoRes = { nativeDpr: native, gameDpr, lowered: gameDpr != null && gameDpr < Math.min(native, 3) - 0.01 };
+        st.lighting = typeof GLR === 'object' && GLR ? { lite: !!GLR.lite, liteSwitches: GLR.liteN || 0, lightScale: GLR.lightScale != null ? GLR.lightScale : null, renderScale: GLR.rs != null ? GLR.rs : null, frameStep: GLR.frs != null ? GLR.frs : null } : { webgl: false };
+      } catch (e) { st.error = String(e).slice(0, 80); }
+      return st;
+    })();
     const callsPerFrame = w.timed / n;
     o.overhead = { timedCallsPerFrame: Math.round(callsPerFrame), usPerCall: callUs, estMsPerFrame: r2(callsPerFrame * (callUs || 0) / 1000), styleLayoutForced: true };
     return o;
@@ -1120,6 +1138,8 @@ const DiagProf = (() => {
     L.push(`${pad}  gl: ${o.gl.drawCalls} draw calls/frame (p95 ${o.gl.drawCallsP95}), ${o.gl.textureBinds} texture binds, ${o.gl.quads} quads; atlas ${o.gl.atlas ? 'pages emptied ' + o.gl.atlas.pagesEmptied + ', own-texture draws ' + o.gl.atlas.ownTextureDraws + ', own textures ' + o.gl.atlas.ownTextures : '-'}; tex uploads ${o.gl.texUploads}/frame ${o.gl.texUploadMB} MB (p95 ${o.gl.texUploadMBp95}, ${o.gl.framesWithUpload}% of frames, ${o.gl.bigUploads1MB} over 1 MB); buffers ${o.gl.bufMB} MB/frame; biggest: ${(o.gl.uploadsBySize || []).slice(0, 3).join('; ')}; GPU ${o.gpu.avgMs != null ? o.gpu.avgMs + ' ms (p95 ' + o.gpu.p95 + ')' : 'timer unavailable'}`);
     L.push(`${pad}  bound: main thread ${o.bound.mainThreadPct}% GPU ${f(o.bound.gpuPct)}% neither ${o.bound.neitherPct}%; pacing ${o.pacing.refreshHz ? '@' + o.pacing.refreshHz + ' Hz ' + Object.entries(o.pacing.refreshesPerFramePct).map(([k, v]) => k + 'x ' + v + '%').join(' ') : 'n/a'}; slow frames ${o.slowFrames.length ? o.slowFrames.slice(0, 3).map((x) => x.gap + 'ms[js ' + r1(x.prev ? x.prev.upd + x.prev.drw + x.prev.oth : 0) + '/' + r1(x.cur.upd + x.cur.drw + x.cur.oth) + (x.prev && x.prev.spr ? ' spr ' + x.prev.spr : '') + (x.prev && x.prev.heapD < -1 ? ' gc' : '') + ']').join(' ') : 'none'}; long frames ${o.longFrames.loaf}, long tasks ${o.longFrames.longtasks}, heap falls ${o.longFrames.gcFalls}; overhead ~${o.overhead.estMsPerFrame} ms/frame`);
     const h = o.resolution.hud || {};
+    { const S = o.state || {}, fb = S.framebuffer || {}, au = S.autoRes || {}, li = S.lighting || {};
+      L.push(`${pad}  conditions: refresh ${S.refreshHz != null ? S.refreshHz + ' Hz' : 'not estimated'}; framebuffer game ${fb.game} gl ${fb.glCanvas} buffer ${fb.glDrawingBuffer}; GPU timing ${S.gpuTiming ? (S.gpuTiming.available ? 'available (' + S.gpuTiming.readings + ' readings)' : 'not available in this browser') : '-'}; auto-resolution ${au.lowered ? 'LOWERED' : 'full'} (game DPR ${au.gameDpr} of ${au.nativeDpr}); lighting ${li.webgl === false ? 'no WebGL' : (li.lite ? 'LITE' : 'full') + ' (light scale ' + li.lightScale + ', switches ' + li.liteSwitches + ', render scale ' + li.renderScale + (li.frameStep != null ? ', frame step ' + li.frameStep : '') + ')'}`); }
     L.push(`${pad}  resolution: CSS ${o.resolution.css} DPR ${o.resolution.devicePixelRatio}; internal ${o.resolution.internal.join('; ')}; HUD ${h.hud} setting ${f(h.setting)} factor ${f(h.k)} sidebar ${f(h.sidebarPx)} px${h.info ? ' ' + JSON.stringify(h.info) : ''}; on screen: ${o.counts.onScreen.units} units ${o.counts.onScreen.structures} structures ${o.counts.onScreen.trees} trees ${o.counts.onScreen.effects} fx`);
     return L.join('\n');
   };
