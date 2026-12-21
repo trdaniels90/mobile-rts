@@ -3903,6 +3903,35 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   - Tests: `tools/sim/fog-r3.js` (paired worlds per path, AI production with unseen forces), `tools/sim/fog-r3-oldsave.js` (saves
     from before the fog and from R2), `fog-r2-ui.js` (now also a real drop and rejoin, LAST SEEN on the name line and its removal),
     `fog-r3-perf.js`, `fog-r3-render.js`, `fog-ai-study2.js` (prepared, not run), `offline-preview-check.js`.
+- **R4 (Phase 2.16, private, `rc/fog`; FOG_PLAN and FOG_SIGHTED kept, Astra's direction):**
+  - **More decisions on the side's knowledge:** `withPlan(team, f)` runs `f` with the side's plan; `walkDistances(start, team)`
+    (a harvester's field in `pickField`, the AI's evacuation, expansion, forward and engineer spots), the AI pincer's fallback
+    spots (`aiPincerStart`) and the approach candidates (`aiApproachSpots`). Left on the true ground on purpose (each a physical
+    placement next to the unit or one's own structures): a crew bailing out, survivors, pilots, a truck docking, unloading, a
+    factory's exit, rally spots, a ferry's beach (`shoreCell`), the AI's yard-side start cells.
+  - **The placing preview (`canPlace(..., known)`):** the build zone (6 cells past one's own structures) reaches past what most
+    structures see, so the preview no longer turns red over an enemy unit out of sight, an enemy structure the side does not know
+    of or an enemy wall it has not seen; placing there fails with "Cannot build there" (`placeStructure`'s true check). The
+    computer still places on the true ground (its rare failed spot would cost it a build).
+  - **Silent credit (`killSeen`, `e.quietKill`):** a kill its side did not see (the spot out of the killer side's live sight, or
+    camouflaged) pays everything as before (bounty, kills, rank, squad rank, General XP and rank, statistics) with nothing on screen:
+    no cash text, no promotion ring or line, no squad line, no General rank line (`promote(u, quiet)`, `squadKill(.., quiet)`,
+    `genXp(.., quiet)`, rank.js Salvage text); the unit card leaves it out of the confirmed kills and the rank bar (`u.hk`,
+    `u.hkw`). Still visible: the unit's rank badge, the General rank and points to spend (alternatives in the R4 report: defer
+    the credit until the wreck is seen, or bank it unusable until then).
+  - **An enemy's low power as last seen (`lowSeen(team, viewer)`, `G.lowMem`):** updated only while one of its structures is in
+    the viewer's live sight; used for its structures' look (radar dish, plant lights, steam) and in what netcore sends an opponent.
+  - **Tests:** `tools/sim/fog-r4.js` (paired worlds stepped together at 1/30 s, unrounded positions, orders, slots, destinations,
+    waypoints, targets and route requests compared every tick until the change is first seen; formations of 4 to 96; bridge and
+    helicopter completion with arrival at each unit's own formation place; a truck's field; silent credit; the 12 s after a
+    camouflaged Pillbox falls; the placing preview). **A harness defect fixed:** `server/headless.js` gives every world the host's
+    `Math`, so paired worlds in one process shared one `Math.random`; each now takes `Math = Object.create(Math)` first (fog-r2,
+    fog-r3, fog-r4). R3's paired search counts were inflated by it (six-unit scene: 39 searches then, 6 now).
+  - **Random numbers:** gameplay and looks share `Math.random`, so a structure's fall out of sight (dust, debris, the collapse)
+    moves later random choices of every unit (a scouting spot, a push apart). Not knowledge (fog-r4 shows the guest's copy
+    byte-identical once those draws are on a stream of their own, in the test only). Separating the streams in the game breaks no
+    save or replay (replays are snapshots, saves hold no generator) but changes every seeded test's numbers (their expected
+    battles would need checking again, not rewriting): not done, for the owner to decide.
 
 ## Fog of war over raised ground: no grid lines (2026-11-29, looks only, both modes)
 
