@@ -99,19 +99,23 @@ const { chromium } = require('playwright');
   run(`placeFor(TB, 'barracks'); placeFor(TB, 'barracks'); updatePower(); 0`); await wait(1500);
   const bks = run(`buildingsOf(${sb}).filter((b) => b.type === 'barracks').map((b) => b.id)`);
   const from = [];
-  run(`var FROM = []; var spawn0 = spawnUnit; spawnUnit = function (t, ty, fr) { const u = spawn0(t, ty, fr); if (u && ty === 'sniper' && t.id === ${sb}) { const bs = buildingsOf(${sb}).filter((b) => b.type === 'barracks'); FROM.push(bs.reduce((a, c) => (Math.hypot(c.x - u.x, c.y - u.y) < Math.hypot(a.x - u.x, a.y - u.y) ? c : a)).id); } return u; }; 0`);
+  run(`var FROM = [], NEAR = []; var spawn0 = spawnUnit; spawnUnit = function (t, ty, fr) { const u = spawn0(t, ty, fr); if (u && ty === 'sniper' && t.id === ${sb}) { const bs = buildingsOf(${sb}).filter((b) => b.type === 'barracks'); const pr = bs.find((b) => b.primary); FROM.push(pr ? pr.id : null); NEAR.push(pr ? Math.round(Math.hypot(pr.x - u.x, pr.y - u.y)) : null); } return u; }; 0`);
   for (let k = 0; k < 3; k++) {
     await B.evaluate((id) => setPrimary(G.byId.get(id)), bks[k]); await wait(800);
     await B.evaluate(() => startProduction(G.teams[G.me], 'sniper'));
     for (let i = 0; i < 40 && sn().alive < k + 1; i++) { run('fast(); 0'); await wait(400); }
   }
   from.push(...run(`FROM.slice()`));
+  const near = run(`NEAR.slice()`);
   const before3 = sn();
   const r3 = [];
   for (let i = 0; i < 4; i++) { r3.push(await B.evaluate(() => startProduction(G.teams[G.me], 'sniper'))); await wait(250); }
   await wait(1500);
   const after3 = sn(), c3 = await bCopy();
-  check(bks.length === 3 && new Set(from).size === 3 && from.every((id) => bks.includes(id)) && before3.alive === 3, `3 three Barracks on the server: B's Snipers came out of each in turn (${from.join(', ')} of ${bks.join(', ')}), 3 alive`);
+  // Phase 2.12: each Sniper is credited to the Barracks that was primary when it appeared (the game's own rule, spawnOne) and must
+  // appear beside it (within 60 px). Until 2026-12-21 it was credited to the nearest Barracks, which failed when a new Barracks was
+  // placed beside the first (a Sniper 39 px from the primary and 38 px from its neighbour); the check itself is now stricter: in turn.
+  check(bks.length === 3 && from.length === 3 && from.every((id, k) => id === bks[k]) && near.every((d) => d != null && d <= 60) && before3.alive === 3, `3 three Barracks on the server: B's Snipers came out of each in turn (${from.join(', ')} of ${bks.join(', ')}; ${near.join(', ')} px from the primary), 3 alive`);
   check(after3.alive === 3 && after3.queued === 2 && c3.queued === 2, `3 B orders 4 more (its page: ${r3.join()}): the server queued 2, refused the rest (${JSON.stringify(after3)}); B's copy shows ${c3.queued} queued`);
   // 4 Forged orders at the cap.
   const raw = async (o) => { await B.evaluate((m) => Net.test.raw(m), o); await wait(150); };
