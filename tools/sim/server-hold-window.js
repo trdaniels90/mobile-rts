@@ -1,8 +1,9 @@
 // The interval between R.held and G.hold (Phase 2.13): what happens to an order that reaches the game server between a fast socket close (server.js drop: seat.ws = null,
 // R.held = true, 'away' sent) and the server's next tick (the only writer of G.hold). Plain WebSocket clients against the in-process
-// server, with net-trace. The order is put into the window deterministically: a setImmediate loop sees the drop (in the poll phase
-// that handled the close) and, in the check phase of the same event-loop turn, before the timers phase that runs the next tick,
-// emits the order on the server-side socket of the seat that sends it, through server.js's own 'message' handler (onMessage).
+// server, with net-trace. The order is put into the window deterministically: a 'close' listener on the dropping seat's server-side
+// socket, added after server.js's own (which calls drop()), runs in the same emit, before any tick, and emits the order on the
+// server-side socket of the seat that sends it, through server.js's own 'message' handler (onMessage). (The rejoin case waits for
+// the new socket with a setImmediate loop: whether a tick falls first depends on how fast it connects, and both outcomes are checked.)
 // Cases (each --trials times):
 //   other     the connected player's order in the window; the dropped player rejoins later (after the hold has ticks)
 //   rejoin    the dropped player rejoins inside the window (its 'join' put in the window the same way) and its first order on the
@@ -80,12 +81,14 @@ const fs = require('fs'), path = require('path');
     const kSeat = T.seat(sk), dSeat = T.seat(sd);
     const credits0 = R.G.teams[sd].credits;
     if (cs === 'other') {
-      const kws = kSeat.ws, oldD = D.ws;
+      // (a 'close' listener added now runs right after server.js's own, which calls drop(): the same emit, so no tick in between)
+      const kws = kSeat.ws, oldD = D.ws, sws = dSeat.ws;
+      sws.on('close', () => {
+        r.inWindow = { heldNow: R.held, gHoldNow: !!R.G.hold, seatGone: dSeat.ws === null, ticksSinceLoss: T.ev.slice(i0).filter((e) => e.ev === 'hold-tick').length };
+        inject(kws, ko);
+      });
       oldD.close();
-      const ok = await when(() => dSeat.ws === null);
-      r.inWindow = { heldNow: R.held, gHoldNow: !!R.G.hold, ticksSinceLoss: T.ev.slice(i0).filter((e) => e.ev === 'hold-tick').length };
-      inject(kws, ko);
-      r.injected = ok;
+      r.injected = await when(() => !!r.inWindow);
       // the dropped one rejoins later: after the hold has ticked
       await sleep(250);
       D.connect({ k: 'join', code: A.code });
@@ -130,7 +133,7 @@ const fs = require('fs'), path = require('path');
     r.resyncToD = D.log.filter((e) => e.ev === 'resync').length;
     r.credits = [credits0, R.G.teams[sd].credits];
     // expectations
-    const want = { other: () => r.k.exec === 1 && r.k.recv.length === 1 && r.k.recv[0].hold === false && r.k.recv[0].accepted && r.updHeld === 0 && !!loss && !!back && loss.t === back.t && r.inWindow.heldNow && !r.inWindow.gHoldNow,
+    const want = { other: () => r.k.exec === 1 && r.k.recv.length === 1 && r.k.recv[0].hold === false && r.k.recv[0].accepted && r.updHeld === 0 && !!loss && !!back && loss.t === back.t && r.inWindow.heldNow && !r.inWindow.gHoldNow && r.inWindow.seatGone,
       // (the join itself lands in the window only when the new socket is open before the next tick; otherwise the hold has begun and
       // the order is refused, as every order in a hold is: both are recorded, and either way it is carried out at most once)
       rejoin: () => r.d.recv.length === 1 && r.d.exec === (r.atReattach.gHoldNow ? 0 : 1) && r.d.recv[0].accepted === !r.atReattach.gHoldNow && r.updHeld === 0 && !!loss && !!back && loss.t === back.t,
