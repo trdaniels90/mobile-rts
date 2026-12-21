@@ -81,6 +81,18 @@ const qs = (p) => p.evaluate(() => {
     inf: (q.infantry || []).map((i) => i.type), veh: (q.vehicle || []).map((i) => i.type), place: G.place && (G.place.type || G.place.power || G.place.wall || 'other'), credits: t.credits };
 });
 const tabSt = (p) => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#tabBar [data-tab]')].map((b) => [b.dataset.tab, (b.dataset.st || '') + (getComputedStyle(b.querySelector('b')).display !== 'none' ? '+READY' : '')])));
+// The card, the tab states and the queue at one simulation step: the battle held, the sidebar redrawn (at least twice), one read.
+const snapAtOnce = async (p, type) => {
+  await p.evaluate(() => new Promise((r) => { G.paused = true; let n = 0; const f = () => (++n >= 14 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }));   // (updateSidebar redraws every 0.1 s of 1/60 s frames: 6 frames; 14 is two redraws)
+  const out = await p.evaluate((type) => {
+    const c = document.querySelector(`#tabGrid .cameo[data-type="${type}"]`), q = G.teams[G.me].queues;
+    return { t: +G.t.toFixed(3), card: c && { st: c.querySelector('.st').textContent, ct: c.querySelector('.ct').textContent, cost: c.querySelector('.cost').textContent, clock: !c.querySelector('.clock').hidden },
+      tabs: Object.fromEntries([...document.querySelectorAll('#tabBar [data-tab]')].map((b) => [b.dataset.tab, (b.dataset.st || '') + (getComputedStyle(b.querySelector('b')).display !== 'none' ? '+READY' : '')])),
+      q: { inf: (q.infantry || []).map((i) => i.type), veh: (q.vehicle || []).map((i) => i.type) } };
+  }, type);
+  await p.evaluate(() => { G.paused = false; });
+  return out;
+};
 const cardSt = (p, type) => p.evaluate((type) => { const c = document.querySelector(`#tabGrid .cameo[data-type="${type}"]`); return c && { st: c.querySelector('.st').textContent, ct: c.querySelector('.ct').textContent, cost: c.querySelector('.cost').textContent, clock: !c.querySelector('.clock').hidden }; }, type);
 const box = (p, sel) => p.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom, vis: getComputedStyle(e).display !== 'none' && !e.hidden && r.height > 0 }; }, sel);
 async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${shots}/${name}.png`, clip }); }
@@ -125,19 +137,33 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   // ============ 3. production through the tabs ============
   await tab(p, 'build'); const c0 = await cardSt(p, 'power');
   await card(p, 'power').click(); await tab(p, 'defense'); await card(p, 'turret').click();
+  const rifles = () => p.evaluate(() => G.entities.filter((e) => e.alive && e.team === G.me && e.type === 'rifle').length), rif0 = await rifles();
   await tab(p, 'infantry'); for (let i = 0; i < 5; i++) await card(p, 'rifle').click();
   await tab(p, 'vehicles'); for (let i = 0; i < 3; i++) await card(p, 'mtank').click(); await hud(p);
-  let q = await qs(p);
-  check(c0.cost === '$' + (await p.evaluate(() => BUILD_DEFS.power.cost)) && q.s && q.s.type === 'power' && q.d && q.d.type === 'turret' && q.inf.length >= 4 && q.inf.every((k) => k === 'rifle') && q.veh.length >= 2,
-    `cards start production: Power Plant (${c0.cost}) and Gun Turret at once (Build and Defense queues), five Riflemen, three tanks (${JSON.stringify(q)})`);
+  // (Phase 2.14: the queue and the Riflemen already out are read in one moment: one may finish during the 1.3 s HUD wait, so the
+  // five ordered are the ones queued plus those trained since the clicks, both from the same step.)
+  let q = await qs(p); const out5 = await p.evaluate((r0) => ({ queued: (G.teams[G.me].queues.infantry || []).filter((i) => i.type === 'rifle').length, out: G.entities.filter((e) => e.alive && e.team === G.me && e.type === 'rifle').length - r0 }), rif0);
+  check(c0.cost === '$' + (await p.evaluate(() => BUILD_DEFS.power.cost)) && q.s && q.s.type === 'power' && q.d && q.d.type === 'turret' && out5.queued + out5.out === 5 && out5.queued >= 1 && q.inf.every((k) => k === 'rifle') && q.veh.length >= 2,
+    `cards start production: Power Plant (${c0.cost}) and Gun Turret at once (Build and Defense queues), five Riflemen (${out5.queued} queued + ${out5.out} trained since), three tanks (${JSON.stringify(q)})`);
+  await tab(p, 'infantry'); const atStart = await snapAtOnce(p, 'rifle');
   const prog = [q];
   for (const t of ['build', 'infantry', 'defense', 'vehicles', 'build', 'infantry']) { await tab(p, t); await p.waitForTimeout(300); prog.push(await qs(p)); }
   const rising = prog.every((x, i) => !i || (x.s.p >= prog[i - 1].s.p && x.d.p >= prog[i - 1].d.p && x.s.type === 'power' && x.d.type === 'turret')) && (prog.at(-1).s.p > prog[0].s.p || prog.at(-1).s.ready) && prog.at(-1).d.p > prog[0].d.p;
-  const inf = await cardSt(p, 'rifle'), tsBusy = await tabSt(p);
+  // (Phase 2.14: the card, the tabs and the queue are read in one moment. Until then the card was read a little after the queue's
+  // last sample, so a Rifleman finishing in between left the card one behind the sample it was compared with: a race in the test,
+  // seen on the unchanged earlier candidate too. Now the battle is held (G.paused) and the sidebar redrawn at least twice, then the card,
+  // the tabs and the queue are taken by one evaluate, and the battle goes on.)
+  // Measured at one step (Phase 2.14): the Riflemen train quickly enough that after the six switches one or none may be left, so
+  // the count of at least 2 is checked on the Infantry tab just after the five were ordered, and after the switches the card must
+  // agree with the queue at that same step (no count shown for a single one, as the card draws it).
+  const atOnce = await snapAtOnce(p, 'rifle'), inf = atStart.card, tsBusy = atStart.tabs, qNow = atStart.q;
   check(rising && prog.at(-1).inf.length >= 1 && !prog.at(-1).place,
     `six tab switches: both structure queues keep their item and keep going (${prog.map((x) => x.s.p.toFixed(2) + '/' + x.d.p.toFixed(2)).join(' ')})`);
-  check(inf && +inf.ct >= 2 && +inf.ct === prog.at(-1).inf.length && inf.clock && /busy|ready/.test(tsBusy.build) && /busy|ready/.test(tsBusy.defense) && tsBusy.infantry === 'busy' && tsBusy.vehicles === 'busy',
-    `the Rifleman card shows count ${inf && inf.ct} and progress; each tab shows its queue busy (${JSON.stringify(tsBusy)})`);
+  check(inf && +inf.ct >= 2 && +inf.ct === qNow.inf.filter((k) => k === 'rifle').length && inf.clock && /busy|ready/.test(tsBusy.build) && /busy|ready/.test(tsBusy.defense) && tsBusy.infantry === 'busy' && tsBusy.vehicles === 'busy',
+    `the Rifleman card shows count ${inf && inf.ct} and progress (queue at the same step: ${qNow.inf.filter((k) => k === 'rifle').length} Riflemen, game clock ${atStart.t}); each tab shows its queue busy (${JSON.stringify(tsBusy)})`);
+  { const n = atOnce.q.inf.filter((k) => k === 'rifle').length, c = atOnce.card;
+    check(!!c && c.ct === (n > 1 ? String(n) : '') && (n === 0 || c.clock || c.st === 'READY' || c.st === 'QUEUED') && atOnce.tabs.infantry === (n ? 'busy' : atOnce.tabs.infantry),
+      `after the six switches the Rifleman card agrees with the queue at the same step: count "${c && c.ct}" for ${n} queued, progress ${c && c.clock ? 'shown' : 'not shown'}, Infantry tab ${atOnce.tabs.infantry} (game clock ${atOnce.t})`); }
   // ON HOLD: no money
   const cr = await p.evaluate(() => { const t = G.teams[G.me], c = t.credits; t.credits = 0; t.shown = 0; return c; });
   await tab(p, 'vehicles'); await hud(p); await hud(p);
@@ -145,6 +171,8 @@ async function shot(p, name, clip) { if (shots) await p.screenshot({ path: `${sh
   await p.evaluate((c) => { G.teams[G.me].credits = c; }, cr);
   check(hold && hold.st === 'ON HOLD' && tsHold.vehicles === 'hold', `no money: the tank card says ON HOLD (${hold && hold.st}), its tab shows it on hold (${tsHold.vehicles})`);
 
+  // (PCSB_UPTO=3: stop here, after section 3, for repeated trials of the production checks; the full run is unchanged)
+  if (process.env.PCSB_UPTO === '3') { console.log((ok ? 'PASS' : 'FAIL') + ' (sections 1-3 only, PCSB_UPTO=3)'); await b.close(); process.exit(ok ? 0 : 1); }
   // ============ 4. ready in the background; placing ============
   await p.evaluate(() => { G.teams[G.me].queues.structure.progress = 0.995; G.teams[G.me].queues.defense.progress = 0.995; });
   await tab(p, 'infantry');
