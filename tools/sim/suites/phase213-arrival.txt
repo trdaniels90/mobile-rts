@@ -1,0 +1,7 @@
+# Phase 2.13, the arrival failures and the R.held to G.hold interval (docs/NOTES.md "Immediate reconnection on the game server",
+# its Phase 2.13 subsection). Ports 18700-18719. $TRACES: a folder for the per-trial traces.
+server-arrival      | 2400 | TEST_PORT=18708 node tools/sim/server-arrival.js $R --cuts none,close,silent --seeds 769540597,602094737 --out $TRACES/server-arrival
+server-hold-window  | 900  | TEST_PORT=18709 node tools/sim/server-hold-window.js $R --trials 5 --out $TRACES/server-hold-window
+server-rejoin-raw   | 1800 | TEST_PORT=18710 node tools/sim/server-rejoin-raw.js $R --trials 30 --modes close,srvclose,stall --out $TRACES/server-rejoin-raw
+server              | 1500 | TEST_PORT=18711 node tools/sim/server.js $R
+server-reconnect    | 9000 | TEST_PORT=18712 node tools/sim/server-reconnect.js $R --trials 30 --modes close,silent --per 8 --out $TRACES/server-reconnect

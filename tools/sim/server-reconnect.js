@@ -134,7 +134,7 @@ const NT = require('./net-trace.js');
       const qPre = (R.G.teams[sd].queues.infantry || []).find((x) => x.type === inf);
       // (where the game sent the unit: commandMove gives each unit a spot of world.js formationSpots, and the unit stops in the nearest free place)
       const ord = (() => { const u = R.G.byId.get(mover.id); return u && u.order && u.order.type === 'move' ? { x: u.order.x, y: u.order.y } : { x: mx, y: my }; })();
-      r.m.moveTo = [Math.round(ord.x), Math.round(ord.y)];
+      r.m.moveTo = [Math.round(ord.x), Math.round(ord.y)]; r.m.tMove = R.G.t;
       const pre = T.state();
       check(qPre && qPre.progress > 0 && qPre.progress < 1 && T.cmds.slice(c0).filter((c) => is(c, mx, my)).length === 1,
         `before the drop: ${inf} in production on the server (${qPre ? Math.round(qPre.progress * 100) : '-'}%), the move carried out once`);
@@ -188,6 +188,12 @@ const NT = require('./net-trace.js');
       const mu = () => R.G.byId.get(mover.id);
       for (let k = 0; k < 150 && mu() && Math.hypot(mu().x - ord.x, mu().y - ord.y) > 40 && mu().order && mu().order.type === 'move'; k++) await sleep(100);
       await sleep(1500);
+      // The arrival is read HERE, before the follow-on order below sends the unit on (Phase 2.13). Until 2.13 the check further down
+      // read the live unit after that order and 2.5 s of it, so a follow-on spot that needed a detour (the rock north of one start on
+      // Bridge) left the unit still on its new move order about 50 px from the first spot: the 3 of 120 failures of the Phase 2.12
+      // final run (trials 71, 87, 104) and 4 of 120 in development, all "order now move; 47-55 px". Reproduced without a browser and
+      // without any disconnect (p213 arrival REPORT.md); the criterion itself is unchanged.
+      const arrival = mu() ? { x: mu().x, y: mu().y, d: Math.hypot(mu().x - ord.x, mu().y - ord.y), order: mu().order ? mu().order.type : '-', t: R.G.t } : null;
       const kNow = await NT.pageState(K), dNow = await NT.pageState(D);
       const hist = T.hist.slice(); T.histOn(false);
       const n1 = nInf(), nD = dNow.units.filter((u) => u[1] === inf).length;
@@ -197,6 +203,8 @@ const NT = require('./net-trace.js');
       await D.evaluate(([id, x, y]) => commandMove([G.byId.get(id)], x, y), [mover.id, nx, ny]);
       await sleep(2500);
       const t1d = (await NT.pageState(D)).t, t1k = (await NT.pageState(K)).t;
+      // (where the follow-on order has taken the unit 2.5 s later, measured from the first spot: information only)
+      if (mu()) r.m.followOn = { d: Math.round(Math.hypot(mu().x - ord.x, mu().y - ord.y)), order: mu().order ? mu().order.type : '-' };
       const pD = await NT.pageDrain(D), pK = await NT.pageDrain(K);
       const sEv = T.since(i0);
       for (const e of pD) e.page = sc.drop;
@@ -267,7 +275,8 @@ const NT = require('./net-trace.js');
       check(Math.abs(post.sides[sd].wealth - (pre.sides[sd].wealth - cost * (1 + extra))) < 0.01 && Math.abs(post.sides[sk].wealth - pre.sides[sk].wealth) < 0.01,
         `credits: the dropping side paid it once (credits plus spent ${pre.sides[sd].wealth} -> ${post.sides[sd].wealth}, cost ${cost}); the other side unchanged (${pre.sides[sk].wealth} -> ${post.sides[sk].wealth})`);
       const moves = cmdsT.filter((c) => is(c, mx, my)), prods = cmdsT.filter((c) => c.f === 'startProduction' && c.side === sd);
-      check(moves.length === 1 && prods.length === 1 + extra && mu() && (Math.hypot(mu().x - ord.x, mu().y - ord.y) < 40 || (!(mu().order && mu().order.type === 'move') && Math.hypot(mu().x - ord.x, mu().y - ord.y) < 100)), `commands before the drop carried out exactly once: the move ${moves.length}, the production order ${prods.length}; the unit went there and stopped (order now ${mu() && mu().order ? mu().order.type : '-'}; ${mu() ? Math.round(Math.hypot(mu().x - ord.x, mu().y - ord.y)) : '-'} px from it; ${Math.round(Math.hypot(ord.x - mx, ord.y - my))} px from the point ordered)`);
+      if (arrival) r.m.arrival = { d: Math.round(arrival.d), order: arrival.order, simAfterMove: +(arrival.t - r.m.tMove).toFixed(2) };
+      check(moves.length === 1 && prods.length === 1 + extra && !!arrival && (arrival.d < 40 || (arrival.order !== 'move' && arrival.d < 100)), `commands before the drop carried out exactly once: the move ${moves.length}, the production order ${prods.length}; the unit went there and stopped (at the arrival check, before the follow-on order: order ${arrival ? arrival.order : '-'}; ${arrival ? Math.round(arrival.d) : '-'} px from it, ${r.m.arrival ? r.m.arrival.simAfterMove : '-'} s of simulation after the move; ${Math.round(Math.hypot(ord.x - mx, ord.y - my))} px from the point ordered)${r.m.followOn ? ` [info: 2.5 s after the follow-on order, ${r.m.followOn.d} px from it, order ${r.m.followOn.order}]` : ''}`);
       const cutExec = cmdsT.filter((c) => is(c, cx, cy)).length;
       if (sc.mode === 'srvclose') check(cutExec <= 1 && cutExec === r.m.cutRecvAccepted && sentCut.length <= 1, `the order given as the server closed: sent ${sentCut.length}, received ${recvCut.length}, carried out ${cutExec} (at most once, never sent again)`);
       else if (sc.mode === 'close') check(cutExec === 0 && sentCut.length === 0, `the order given while disconnected: not sent (net.js send drops it), never carried out (${cutExec}), not sent after the return`);
