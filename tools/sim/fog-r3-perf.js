@@ -19,6 +19,18 @@
 // After the battle: one full (resync) snapshot per side (build, serialize, bytes), and the memory population.
 // Every measure: mean, p50, p95, p99, worst. Drawing is in fog-r3-render.js (browser, software rendering).
 const vm = require('vm'), path = require('path'), fs = require('fs'), zlib = require('zlib');
+if (process.argv[2] === '--table') {   // (node fog-r3-perf.js --table a.json b.json ...: a markdown table of the runs)
+  const rows = ['| Run | Measure (ms unless bytes) | mean | p50 | p95 | p99 | worst |', '|---|---|---|---|---|---|---|'];
+  for (const f of process.argv.slice(3)) {
+    const r = JSON.parse(fs.readFileSync(f, 'utf8')), tag = path.basename(f, '.json') + ' (' + r.map + ', ' + r.sides + ' sides, ' + r.minutes + ' min, ' + r.units + ' units)';
+    const put = (n, s) => { if (s) rows.push(`| ${tag} | ${n} | ${s.mean} | ${s.p50} | ${s.p95} | ${s.p99} | ${s.worst} |`); };
+    for (const k of ['tick', 'sim', 'fogRemember', 'liveSight', 'revealAround']) put(k + (k === 'tick' || k === 'sim' ? '' : ' (exclusive)') + ' per step', r.ms[k]);
+    if (r.snapshot) { const s = r.snapshot; put('snapshot build per peer', s.perPeer.build); put('serialize per peer', s.perPeer.serialize); put('bytes per peer', s.perPeer.bytes); put('gzip bytes per peer (reference)', s.perPeer.gzipBytes); put('snapshot build per round (all peers)', s.perRound.build); put('bytes per round', s.perRound.bytes); put('full resync: build', s.full.build); put('full resync: bytes', s.full.bytes); }
+    rows.push(`| ${tag} | profiler cost (in tick and sim) | ${r.profiler.msPerTick} ms/step, ${r.profiler.callsPerTick} calls/step | | | | |`);
+  }
+  console.log(rows.join('\n'));
+  process.exit(0);
+}
 const root = path.resolve(process.argv[2] || '.');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const MAP = arg('map', 'lakes'), MIN = +arg('minutes', 15), SEED = +arg('seed', 41), NS = +arg('sides', 6), OUT = arg('json', null);
