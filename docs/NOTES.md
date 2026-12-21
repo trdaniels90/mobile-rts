@@ -7712,3 +7712,17 @@ off the network for 8 s) does not give.
 
 **Tools:** `tools/sim/net-trace.js` (the trace: server room and pages, no game code changed), `tools/sim/server-reconnect.js`,
 `tools/sim/server-rejoin-raw.js` (tools/sim/README.md). server-drop.js is unchanged and still covers the 8 s held drop.
+
+## Release procedure corrected, version selection tool (Phase 2.13, 2026-12-21, docs and tools only, no game change)
+
+- `docs/release-checklist.md` is now the one private release procedure: identifiers (candidate `rc/2.13`; the final candidate
+  commit is the one the final regression ran on; the server commit is the release commit itself, since server.js reads VERSION
+  from src/version.js), steps numbered by phase (P private, V version, C checks, D deployment, A after, R rollback) with a table
+  mapping CLAUDE.md "Releasing" 1-7, and who may run each (AGENT or TAYLOR ONLY). The stale names (`rc/2.11` as the candidate,
+  "moved to `rc/2.10`", commit `2956091e` as the release) and the old overlapping numberings are gone. The measured order (test build,
+  then the server at once) differs from CLAUDE.md's listing order (5a before 6); CLAUDE.md is unchanged pending Taylor.
+- The planned 2026.12.20 date passed: `2026.12.20` stays as the private candidate identifier. `tools/release/set-version.js` sets the
+  version from Taylor's date (see tools/sim/README.md) and derives the rollback version (the next forward version).
+- The health endpoint `/` reports `battles`; `/rooms` lists open lobbies only. The active-battle check is a manual step for Taylor.
+- `ZIPS.sha256` (release-artifacts.py) has a byte count after each name, so plain `sha256sum -c` fails; verify with
+  `awk '{print $1"  "$2}' ZIPS.sha256 | sha256sum -c -`.
