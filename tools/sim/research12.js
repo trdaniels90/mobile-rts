@@ -1,6 +1,6 @@
 // Round 12 research (private): Countermeasures, Sentinel Escort, Incendiary Feed, Command Relay (Command Carrier), Salvage Repairs,
 // Radar Sweep, Auxiliary Rocket Rack (test variant). Headless. node tools/sim/research12.js <repo> [section ...]
-// Sections: counter escort tuning incendiary carrier salvage sweep rack flow. With none given, all of them. Measurements are printed as JSON
+// Sections: counter escort tuning unspotted incendiary carrier salvage sweep rack flow. With none given, all of them. Measurements are printed as JSON
 // lines starting "M " (the report's tables); checks as ok/FAIL.
 const vm = require('vm');
 const root = process.argv[2];
@@ -195,6 +195,66 @@ if (on('tuning')) {
     `synchronised volleys (known behaviour): the same tries with and without Interceptor Tuning (${vb.tries} -> ${vu.tries}; volleys every ${rof} s, both reloads take every second one: ${volleyTries} in ${T} s)`);
   ok(vu.hits > vb.hits && vu.passedUntried > 2 * vu.tries && vb.passedUntried > 2 * vb.tries, `synchronised volleys: the research adds hit chance only: interceptions ${vb.hits} -> ${vu.hits} (chance ${I.chance} -> ${I.up.chance}); under pressure (${vb.passedUntried} / ${vu.passedUntried} rockets passed while reloading)`);
   ok(up.tries > base.tries && vu.tries === vb.tries, `staggered fire: more tries with the research (${base.tries} -> ${up.tries}); synchronised: equal (${vb.tries} = ${vu.tries})`);
+}
+
+// --- 2b. The tuning scene unspotted (fog R4) -----------------------------------------------------------------------------------
+// The scenes above keep the tanks in the rocket soldiers' side's sight (a glimpse, as by a spotter). These are the original scene
+// without it, and a row of soldiers set back from the tanks, checking FOG_SIGHTED on its own: a soldier fires only on what its side
+// sees live; every rocket fired is at a target in that sight when it is fired; soldiers with the tanks beyond their sight fire none,
+// and the same soldiers fire once the tanks are seen (a glimpse), or with FOG_SIGHTED off (R2's firing, for comparison only).
+if (on('unspotted')) {
+  const T = 40;
+  const scene = (mode, seed, back, type = 'rocket') => {
+    world('rebels', 'soviets', seed);
+    return JSON.parse(run(`(() => {
+      FOG_SIGHTED = ${mode !== 'r2'};
+      for (const t of G.teams) G.fog[t.id].fill(0);
+      const tanks = [], foes = [];
+      for (let i = 0; i < 12; i++) { const t = unarmed(addUnit('mtank', A, SX - 44 + (i % 4) * 26, SY - 26 + Math.floor(i / 4) * 26)); setGuard(t, t.x, t.y); tanks.push(t); }
+      const s = addUnit('sentinel', A, SX, SY); setGuard(s, s.x, s.y); unarmed(s);
+      for (let i = 0; i < 15; i++) { const f = addUnit('${type}', B, SX + ${back} + (i % 5) * 9, SY - 40 + Math.floor(i / 5) * 40); f.def = Object.assign({}, f.def, { speed: 0 }); setGuard(f, f.x, f.y); f.cd = 0.1 * i; foes.push(f); }
+      if ('${mode}' === 'spotted') glimpse(B.id, SX, SY, 8, ${T} + 10);
+      const all = tanks.concat([s]), hp0 = all.map((u) => u.maxHp), fired = new Set();
+      let shots = 0, blind = 0, dmg = 0, seenEver = 0;
+      const fw = fireWeapon;
+      fireWeapon = function (src, w, tgt) {
+        if (src && src.team === B.id && tgt && tgt.kind === 'unit') { shots++; fired.add(src.id); liveSightOf = { G: null, t: -1, m: {} }; if (!liveSight(B.id)[cellOfPos(tgt.x, tgt.y)]) blind++; }
+        return fw.apply(this, arguments);
+      };
+      for (let i = 0; i < ${T} * 30; i++) {
+        update(1 / 30);
+        if (i % 30 === 0) { liveSightOf = { G: null, t: -1, m: {} }; const L = liveSight(B.id); if (all.some((u) => L[cellOfPos(u.x, u.y)])) seenEver++; }
+        all.forEach((u, j) => { if (u.hp < hp0[j]) dmg += hp0[j] - u.hp; u.hp = hp0[j]; u.alive = true; });
+        for (const f of foes) { f.hp = f.maxHp; f.alive = true; }
+      }
+      fireWeapon = fw; FOG_SIGHTED = true;
+      const gap = Math.min(...foes.map((f) => Math.min(...all.map((u) => Math.hypot(u.x - f.x, u.y - f.y)))));
+      return JSON.stringify({ type: '${type}', mode: '${mode}', back: ${back}, shots, blind, shooters: fired.size, dmg: Math.round(dmg), seenSecs: seenEver, gap: Math.round(gap), sight: UNIT_DEFS['${type}'].sight * CELL, range: UNIT_DEFS['${type}'].weapon.range });
+    })()`));
+  };
+  const seed = 680;
+  // the original scene (soldiers 110 px on), unspotted: some soldiers have tanks in sight, some not
+  const near = { spotted: scene('spotted', seed, 110), unspotted: scene('unspotted', seed, 110), r2: scene('r2', seed, 110) };
+  for (const k in near) M('unspotted.near', near[k]);
+  ok(near.unspotted.blind === 0 && near.unspotted.shots > 0, `the original scene unspotted: ${near.unspotted.shots} rockets fired by ${near.unspotted.shooters} soldiers, every one at a tank their side saw (${near.unspotted.blind} blind)`);
+  ok(near.unspotted.shooters <= near.spotted.shooters && near.unspotted.shots <= near.spotted.shots, `seen by a spotter, as many or more fire (${near.spotted.shots} rockets by ${near.spotted.shooters} soldiers; unspotted ${near.unspotted.shots} by ${near.unspotted.shooters})`);
+  // set back so every tank is beyond the soldiers' sight: they fire none
+  let far = null;
+  for (const b of [140, 160, 180, 200, 220]) { const r = scene('unspotted', seed, b); M('unspotted.search', r); if (r.gap > r.sight && r.seenSecs === 0) { far = r; break; } }
+  ok(!!far && far.shots === 0 && far.dmg === 0, `rocket soldiers set back with every tank beyond their sight: no rockets at the unseen tanks (${far ? `+${far.back} px, nearest tank ${far.gap} px, sight ${far.sight} px: ${far.shots} fired, ${far.dmg} damage` : 'no such row found'})`);
+  // A rocket soldier's reach (weapon.range, 120 px) is its sight, so beyond its sight is beyond its reach too, and it is out of
+  // range, not FOG_SIGHTED, that stops it there. To see the rule on its own, the same scene with Riflemen, whose reach passes their
+  // sight (120 px v 96): a row whose nearest tank is in reach but out of sight, unspotted, spotted, and with FOG_SIGHTED off.
+  let row = null;
+  for (const b of [150, 155, 160, 165, 170]) { const r = scene('unspotted', seed, b, 'rifle'); M('unspotted.rifle.search', r); if (r.gap > r.sight && r.gap < r.range - 4 && r.seenSecs === 0) { row = r; break; } }
+  ok(!!row, `a Rifleman row in reach of the tanks and out of their sight (${row ? `+${row.back} px: nearest tank ${row.gap} px, sight ${row.sight}, reach ${row.range}` : 'none found'})`);
+  if (row) {
+    const rs = scene('spotted', seed, row.back, 'rifle'), r2 = scene('r2', seed, row.back, 'rifle');
+    for (const r of [row, rs, r2]) M('unspotted.rifle', r);
+    ok(row.shots === 0 && row.dmg === 0, `FOG_SIGHTED on its own: in reach but unseen, the Riflemen fire none (${row.shots} shots, ${row.dmg} damage)`);
+    ok(rs.shots > 0 && rs.blind === 0, `positive control: the same row with the tanks seen (a glimpse) fires (${rs.shots} shots by ${rs.shooters}, ${rs.blind} blind)`);
+    ok(r2.shots > 0, `positive control: with FOG_SIGHTED off (R2's firing, comparison only) the row fires on tanks it cannot see (${r2.shots} shots by ${r2.shooters}, ${r2.blind} of them blind)`);
+  }
 }
 
 // --- 3. Incendiary Feed -------------------------------------------------------------------------------------------------------

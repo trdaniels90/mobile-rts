@@ -151,4 +151,42 @@ r = J(run, `const p = spot(0.3), x = {}; me.auto = true;
   const st = autoUnits('mtank', 2, { x: cy0.x - 150, y: cy0.y + 160 }); setStance(st, 'hold'); step(2); const rs = after(st, 60); x['stance only (Hold Position)'] = rs.ctl + '/staged ' + rs.staged + '/hunting ' + rs.hunt + '/moved ' + rs.worst; return x;`);
 const direct = ['move', 'attack move', 'guard', 'attack ground', 'stop', 'ATTACK button', 'attack', 'Smart Area Attack', 'engineer'];
 ok(direct.every((k) => r[k] === 'manual') && /^auto\/staged 0\/hunting 0\/moved 0/.test(r['stance only (Hold Position)']), `every other order, from auto units with Auto Dispatch on: ${direct.map((k) => k + ' ' + r[k]).join(', ')}. A stance alone does not take a unit over (${r['stance only (Hold Position)']}): Hold Position keeps it out of every automatic movement all the same`);
+// Fog R4: the scene above keeps the target in the player's sight (a glimpse). The same orders at an enemy the side has never seen
+// (FOG_SIGHTED on its own): ATTACK on it, and Smart Area Attack on a group of them, do not chase it (no route to where it really is,
+// no shot); the same orders once it has been seen close on it and fire (positive control); and an enemy seen, then gone out of sight
+// while it moves on, is followed only to where it was last seen.
+for (const mode of ['never seen', 'seen', 'seen then hidden']) {
+  run = world(); run(LIB);
+  r = J(run, `const p = spot(0.3); me.auto = true;
+    const e = tough(mk('htank', 1, 2, { x: p.x + 300, y: p.y + 200 })); for (const u of e) u.cstance = 'holdfire';
+    const sees = () => { liveSightOf = { G: null, t: -1, m: {} }; return e.map((u) => !!liveSight(0)[cellOfPos(u.x, u.y)]); };
+    const out = {}, shots = { n: 0 }; const fw = fireWeapon; fireWeapon = function (src, w, tgt) { if (src && src.team === 0 && tgt && tgt.team === 1) shots.n++; return fw.apply(this, arguments); };
+    const blindAtStart = sees().every((v) => !v);
+    if ('${mode}' !== 'never seen') glimpse(0, e[0].x, e[0].y, 6, '${mode}' === 'seen' ? 600 : 2);
+    if ('${mode}' === 'seen then hidden') step(0.5);
+    const seenAtOrder = sees();
+    const last = { x: e[0].x, y: e[0].y };
+    for (const [name, f] of [['attack', (a) => commandAttack(a, e[0])], ['Smart Area Attack', (a) => commandAreaAttack(a, e)]]) {
+      const a = tough(autoUnits('mtank', 2, { x: cy0.x + 150 + Object.keys(out).length * 70, y: cy0.y + 160 }));
+      const d0 = Math.min(...a.map((u) => far(u, e[0]))); shots.n = 0;
+      f(a);
+      if ('${mode}' === 'seen then hidden') { step(3); for (const u of e) { u.x += 260; u.y -= 40; setGuard(u, u.x, u.y); } }
+      step(40);
+      const d1 = Math.min(...a.map((u) => far(u, e[0]))), dLast = Math.min(...a.map((u) => far(u, last)));
+      out[name] = { d0: +d0.toFixed(1), d1: +d1.toFixed(1), toLast: +dLast.toFixed(1), shots: shots.n, ctl: [...new Set(a.map(unitControl))].join(), order: [...new Set(a.map((u) => u.order.type))].join() };
+      for (const u of a) { u.alive = false; } G.entities = G.entities.filter((x) => x.alive); G.byId = new Map(G.entities.map((x) => [x.id, x]));
+      if ('${mode}' === 'seen then hidden') { for (const u of e) { u.x -= 260; u.y += 40; setGuard(u, u.x, u.y); } glimpse(0, e[0].x, e[0].y, 6, 2); step(0.5); }
+    }
+    fireWeapon = fw; out.blindAtStart = blindAtStart; out.seenAtOrder = seenAtOrder; return out;`);
+  console.log('     ' + mode + ': ' + JSON.stringify(r));
+  const A = r.attack, S = r['Smart Area Attack'];
+  if (mode === 'never seen') {
+    ok(r.blindAtStart && r.seenAtOrder.every((v) => !v) && A.shots === 0 && S.shots === 0 && A.d1 > A.d0 - 3 && S.d1 > S.d0 - 3,
+      `an attack order on a never-seen unit does not chase it (FOG_SIGHTED): ATTACK ${A.d0} -> ${A.d1} cells, ${A.shots} shots; Smart Area Attack ${S.d0} -> ${S.d1} cells, ${S.shots} shots`);
+  } else if (mode === 'seen') {
+    ok(A.d1 < A.d0 - 5 && S.d1 < S.d0 - 5 && A.shots > 0 && S.shots > 0, `positive control: the same orders with the target in sight close on it and fire (ATTACK ${A.d0} -> ${A.d1} cells, ${A.shots} shots; Smart Area Attack ${S.d0} -> ${S.d1}, ${S.shots} shots)`);
+  } else {
+    ok(r.seenAtOrder[0] && A.toLast < 6 && A.d1 > 6 && A.shots === 0, `seen, then out of sight while it moves on: ATTACK goes to where it was last seen (${A.toLast} cells from there) and not to where it is (${A.d1} cells; ${A.shots} shots)`);
+  }
+}
 console.log(fails ? 'FAIL' : 'PASS'); process.exit(fails ? 1 : 0);
