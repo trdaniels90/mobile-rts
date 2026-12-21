@@ -2382,8 +2382,9 @@ function aiApproachSpots(team, from, target, count) {
   const guns = knownStructures(team.id).filter((b) => b.def.defense && !b.def.antiAir);
   // One search from where the wave waits gives the way's length to the target and to every candidate point.
   const far = Math.hypot(from.x - target.x, from.y - target.y) / CELL;
-  const field = pathField(from.x, from.y, far * 2.6 + 40);
-  const way = (x, y, r) => { const c = nearestFreeCell(cellOfPos(x, y), r); return c < 0 ? Infinity : field[c] * CELL; };
+  const field = pathField(from.x, from.y, far * 2.6 + 40, team.id);   // (R3: on the ground as this side knows it, world.js FOG_PLAN)
+  const plan = planOf(team.id);
+  const way = (x, y, r) => { PLAN = plan; let c; try { c = nearestFreeCell(cellOfPos(x, y), r); } finally { PLAN = null; } return c < 0 ? Infinity : field[c] * CELL; };
   let direct = way(target.x, target.y, 12);
   if (direct === Infinity) direct = far * CELL;   // (out of reach on the ground: as the crow flies)
   if (!direct) return null;

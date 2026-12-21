@@ -660,7 +660,7 @@ const Net = (() => {
   // Host (a phone hosting phone to phone): the snapshot engine is NetCore's, with one peer, the guest.
   const { pack, unpack, isEnt, round } = NetCore;
   let peerState = null;
-  function resetHost(resync) { peerState = NetCore.peer(peerSide(), resync); NetCore.reset(); snapT = 0; }
+  function resetHost(resync) { const was = peerState; peerState = NetCore.peer(peerSide(), resync); if (resync && was && was.markWait) peerState.markWait = was.markWait; NetCore.reset(); snapT = 0; }   // (R3: marks still waiting for the guest keep waiting across a resync)
   let snapT = 0;
   function hostTick(dt) {
     if (role === 'host') noteFrame(dt);

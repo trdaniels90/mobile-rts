@@ -275,14 +275,14 @@ function makeHeights(mapId) {
   }
   return h;
 }
-function hgtAt(x, y, noDig) {   // (noDig: the ground before any crater was dug)
+function hgtAt(x, y, noDig) {   // (noDig: the ground before any crater was dug; 'view': as the player knows it, R3 G.digView)
   const H = G.hgt;
   if (!H) return 0;
   const fx = Math.max(0, Math.min(MAP - 1.001, x / CELL - 0.5)), fy = Math.max(0, Math.min(MAP - 1.001, y / CELL - 0.5));
   const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, x1 = Math.min(MAP - 1, x0 + 1), y1 = Math.min(MAP - 1, y0 + 1);
   let a = H[y0 * MAP + x0], b = H[y0 * MAP + x1], c = H[y1 * MAP + x0], d = H[y1 * MAP + x1];
-  const D = G.dig;   // craters dug by heavy blasts (digCrater)
-  if (D && !noDig) { a += D[y0 * MAP + x0]; b += D[y0 * MAP + x1]; c += D[y1 * MAP + x0]; d += D[y1 * MAP + x1]; }
+  const D = noDig === 'view' ? (G.digView && fogHostView() ? G.digView : G.dig) : noDig ? null : G.dig;   // craters dug by heavy blasts (digCrater)
+  if (D) { a += D[y0 * MAP + x0]; b += D[y0 * MAP + x1]; c += D[y1 * MAP + x0]; d += D[y1 * MAP + x1]; }
   return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty;
 }
 // The ground height a unit or structure stands on (aircraft in the air: none of these rules).
@@ -313,6 +313,7 @@ const DIG_MIN = 5, DIG_K = 0.5, DIG_MAX = 7;
 function digCrater(x, y, rad) {
   if (!G.hgt) return;
   if (!G.dig) G.dig = new Float32Array(NCELLS);
+  digViewKeep();
   if (!G.craters) G.craters = [];
   const R = 0.6 + rad / 10, depth = rad * DIG_K, fx = x / CELL - 0.5, fy = y / CELL - 0.5, n = Math.ceil(R * 1.3);
   for (let j = Math.floor(fy) - n; j <= Math.ceil(fy) + n; j++) for (let i = Math.floor(fx) - n; i <= Math.ceil(fx) + n; i++) {
@@ -324,13 +325,44 @@ function digCrater(x, y, rad) {
   }
   G.craters.push([Math.round(x), Math.round(y), rad]);
   if (G.craters.length > 400) G.craters.shift();
-  if (typeof lookDug === 'function') lookDug(x, y, (R * 1.3 + 1) * CELL);   // (the raised ground's cached shape there)
+  digShown(x, y, (R * 1.3 + 1) * CELL);
+}
+// THE GROUND'S DIGGING AS THE PLAYER KNOWS IT (R3, dynamic fog): G.dig is the battle's own (units drive into a crater wherever it is);
+// what this device draws of it (look.js gLift: what stands in a crater sinks into it, a structure's footing follows it) is G.digView,
+// G.dig as it was where the player last had live sight: a crater dug or filled out of sight waits in G.digWait ([x, y, r] world px)
+// until any of its ground is in their live sight (digFlush, with the marks). Only while this device draws its own battle with
+// dynamic fog (fogHostView); a guest's copy digs as its host's marks come, and those already wait for sight.
+function digViewKeep() { if (fogHostView() && G.dig && (!G.digView || G.digView.length !== NCELLS)) G.digView = G.dig.slice(); }
+function digShown(x, y, r) {
+  if (G.digView && fogHostView()) {
+    const W = G.digWait || (G.digWait = []);
+    W.push([Math.round(x), Math.round(y), Math.round(r)]);
+    digFlush();
+    return;
+  }
+  if (typeof lookDug === 'function') lookDug(x, y, r);   // (the raised ground's cached shape there)
+}
+function digFlush() {
+  const W = G.digWait;
+  if (!W || !W.length || !G.digView || !fogHostView()) return;
+  const L = liveSight(G.me);
+  let j = 0;
+  for (const w of W) {
+    const x0 = Math.max(0, Math.floor((w[0] - w[2]) / CELL)), y0 = Math.max(0, Math.floor((w[1] - w[2]) / CELL)), x1 = Math.min(MAP - 1, Math.floor((w[0] + w[2]) / CELL)), y1 = Math.min(MAP - 1, Math.floor((w[1] + w[2]) / CELL));
+    let seen = false;
+    for (let y = y0; y <= y1 && !seen; y++) for (let x = x0; x <= x1; x++) if (L[y * MAP + x]) { seen = true; break; }
+    if (!seen) { W[j++] = w; continue; }
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) G.digView[y * MAP + x] = G.dig[y * MAP + x];
+    if (typeof lookDug === 'function') lookDug(w[0], w[1], w[2]);
+  }
+  W.length = j;
 }
 // A structure fills the craters under it.
 function fillCraters(cx, cy, w, h) {
   if (!G.dig) return;
+  digViewKeep();
   for (let y = cy; y < cy + h; y++) for (let x = cx; x < cx + w; x++) if (inMap(x, y)) G.dig[idx(x, y)] = 0;
-  if (typeof lookDug === 'function') lookDug((cx + w / 2) * CELL, (cy + h / 2) * CELL, (Math.max(w, h) / 2 + 2) * CELL);
+  digShown((cx + w / 2) * CELL, (cy + h / 2) * CELL, (Math.max(w, h) / 2 + 2) * CELL);
 }
 
 function genMap(seed) {
@@ -723,14 +755,34 @@ function breakSpan(s, attacker) {
   setSpan(s, false);
   // Whatever stood on it goes down with it; everyone on the way somewhere finds a new way.
   for (const u of G.entities.slice()) if (u.alive && u.kind === 'unit' && !isAirborne(u) && s.cells.includes(cellOfPos(u.x, u.y))) kill(u, attacker, 'HE', s);
-  for (const u of G.entities) if (u.alive && u.kind === 'unit' && u.cls !== 'air' && u.dest) goTo(u, u.dest.x, u.dest.y);
+  // (R3, dynamic fog: only the sides that see it go (the attacker's too): the rest learn it when they look there, and their routes
+  // are worked out again then (fogRemember's discoveries); before, every unit on the map re-routed at once and every side was told)
+  const knows = (team) => !G.mem || G.remote || alliedSides(team, attacker ? attacker.team : -1) || spanSeen(s, team);
+  for (const u of G.entities) if (u.alive && u.kind === 'unit' && u.cls !== 'air' && u.dest && knows(u.team)) goTo(u, u.dest.x, u.dest.y);
   hooks.sfx('explodeBig', s.x, s.y); hooks.sfx('collapse', s.x, s.y); hooks.shake(s.x, s.y, 8);
   for (let i = 0; i < 7; i++) {
     const c = s.cells[(Math.random() * s.cells.length) | 0], p = cellCenter(c);
     G.effects.push({ type: 'expl', x: p.x + (Math.random() - 0.5) * CELL, y: p.y + (Math.random() - 0.5) * CELL, size: 12 + Math.random() * 8, t: -i * 0.12, life: 0.8, seed: (Math.random() * 1e6) | 0, debris: true });
   }
   for (let i = 0; i < 5; i++) { const p = cellCenter(s.cells[(Math.random() * s.cells.length) | 0]); waterSplash(p.x, p.y, true); }
-  for (const t of G.teams) say(t.id, 'Bridge destroyed');
+  for (const t of G.teams) if (knows(t.id)) say(t.id, 'Bridge destroyed');
+}
+// A bridge span as a side knows it (R3): itself while any of its cells is in the side's live sight, else as last seen (G.spanMem, a
+// { hp, alive } per span and alliance, fogRemember); without dynamic fog's memory (a guest's copy, sent only what its side knows) itself.
+const spanSeen = (s, team) => { const L = liveSight(team); return s.cells.some((c) => L[c]); };
+function spanKnown(s, team) {
+  if (G.remote || !G.mem || !G.spanMem || team < 0 || !G.teams[team]) return s;
+  const m = G.spanMem[allyOf(team)], i = G.spans.indexOf(s);
+  return !m || !m[i] || spanSeen(s, team) ? s : m[i];
+}
+// What this device draws of a span and its cells (R3): the player's knowledge when drawing their own battle with dynamic fog.
+const spanView = (s) => (fogHostView() ? spanKnown(s, G.me) : s);
+let spanCellOf = { G: null, m: null };
+function terrView(c) {
+  if (!G.spans || !G.spans.length || !fogHostView()) return G.terr[c];
+  if (spanCellOf.G !== G) { const m = new Map(); G.spans.forEach((s) => { for (const k of s.cells) m.set(k, s); }); spanCellOf = { G, m }; }
+  const s = spanCellOf.m.get(c);
+  return s ? (spanView(s).alive ? 5 : 4) : G.terr[c];
 }
 // Attack ground: fire at a point, whatever is there. On a bridge span that can be destroyed, the span is the
 // target; anywhere else the units shell the spot (a target of its own, never hurt, never in G.entities) until
@@ -1429,7 +1481,7 @@ function updateEnterHouse(u) {
 function updateGarrison(u, dt) {
   const h = u.inHouse, w = u.def.weapon, w2 = u.def.weapon2, more = GARRISON_REACH + Math.max(h.w, h.h) * CELL / 2;
   u.moving = false;
-  if (u.target && (!u.target.alive || !canTarget(u, u.target) || distTo(u, u.target) > wRange(u, w) + more)) u.target = null;
+  if (u.target && (!u.target.alive || !canTarget(u, u.target) || distTo(u, u.target) > wRange(u, w) + more || fogUnitHidden(u.team, u.target) || fogBlocks(u.team, u.target))) u.target = null;   // (R3: out of sight)
   if ((u.think -= dt) <= 0) {
     u.think = 0.35 + Math.random() * 0.2;
     if (!u.target || u.target.kind !== 'unit') u.target = acquire(u, wRange(u, w) + more, [w]) || u.target;
@@ -1482,7 +1534,7 @@ function updatePostCrew(u, dt) {
   const w = crewWeapon(u.def.weapon, mul), w2 = crewWeapon(u.def.weapon2, mul);
   u.moving = false; u.x = b.x; u.y = b.y;
   if (b.buildT < 1 || b.sellT > 0 || b.supT > G.t) return;
-  if (u.target && (!u.target.alive || !canTarget(u, u.target) || distTo(u, u.target) > wRange(u, w) + more)) u.target = null;
+  if (u.target && (!u.target.alive || !canTarget(u, u.target) || distTo(u, u.target) > wRange(u, w) + more || fogUnitHidden(u.team, u.target) || fogBlocks(u.team, u.target))) u.target = null;   // (R3: out of sight)
   if ((u.think -= dt) <= 0) {
     u.think = 0.35 + Math.random() * 0.2;
     if (!u.target || u.target.kind !== 'unit') u.target = acquire(u, wRange(u, w) + more, [w]) || u.target;
@@ -1763,7 +1815,52 @@ function softBlocks(c) {
   if (!MOVER) return true;
   return d.wire ? MOVER.cls === 'inf' : !alliedSides(MOVER.team, G.wallTeam[c]);
 }
-const freeCell = (c) => (MOVER && MOVER.def && MOVER.def.naval ? navFree(c) : !G.block[c] && !G.bld[c] && !(G.wallN && softBlocks(c)));
+const trueFree = (c) => (MOVER && MOVER.def && MOVER.def.naval ? navFree(c) : !G.block[c] && !G.bld[c] && !(G.wallN && softBlocks(c)));
+const freeCell = (c) => (PLAN ? planFree(c) : trueFree(c));
+// ROUTES PLANNED ON WHAT A SIDE KNOWS (R3, dynamic fog; FOG_PLAN): a route (findPath, pathField) is worked out on the ground as the
+// moving unit's alliance knows it: as it is where the alliance has live sight, elsewhere as last seen (G.obsMem: rock, water, hard
+// walls, houses, spans down, structures; gates and wire from G.wallMem). Its own and allies' structures are known wherever they
+// are. A step (tryMove) still meets the ground as it is: a unit that finds its way shut on looking there is sent on a new route
+// (planDiscover). Ships keep the water as it is (navFree). Off while PLAN is null: every other question about the ground.
+const FOG_PLAN = true;
+let PLAN = null;
+function planOf(team) {
+  if (!FOG_PLAN || !G.mem || G.remote || !G.obsMem || !G.teams[team]) return null;
+  const ally = G.teams[team].ally, M = G.obsMem[ally];
+  return M && M.length === NCELLS ? { ally, team, L: liveSight(team), M, W: G.wallMem ? G.wallMem[ally] : null } : null;
+}
+function planFree(c) {
+  const P = PLAN;
+  if (P.L[c] || (MOVER && MOVER.def && MOVER.def.naval)) return trueFree(c);
+  if (P.M[c] & 1) return false;
+  const b = G.bld[c];
+  if (b) { const e = G.byId.get(b); if (e && alliedSides(e.team, P.team)) return false; }   // (our own and allies' structures: known wherever they are)
+  if (P.M[c] & 2) return false;   // (a structure remembered there)
+  const w = P.W && WALL_BY_ID[P.W.w[c]];
+  if (w && !w.hard) return MOVER ? (w.wire ? MOVER.cls !== 'inf' : alliedSides(MOVER.team, P.W.t[c])) : false;
+  return true;
+}
+// Ground found different from what the alliance remembered (fogRemember: cells out of its sight at the last look): its units whose
+// route still to go passes within a cell of one are sent on a new route (as when a bridge goes down in front of them).
+let obsPrev = { G: null, m: {} }, discMask = null;
+function planDiscover(ally, cells) {
+  if (!FOG_PLAN) return;
+  if (!discMask || discMask.length !== NCELLS) discMask = new Uint8Array(NCELLS);
+  const set = [];
+  for (const c of cells) { const x = cellX(c), y = cellY(c); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (inMap(x + i, y + j)) { const k = idx(x + i, y + j); if (!discMask[k]) { discMask[k] = 1; set.push(k); } } }
+  try {
+    for (const u of G.entities) {
+      if (!u.alive || u.kind !== 'unit' || !u.dest || !u.path || !u.path.length || u.needPath || allyOf(u.team) !== ally || (u.def && u.def.naval) || isAirborne(u)) continue;
+      let px = u.x, py = u.y, hit = false;
+      for (let i = u.pathIdx || 0; i < u.path.length && !hit; i++) {
+        const q = u.path[i], n = Math.max(1, Math.ceil(Math.hypot(q.x - px, q.y - py) / (CELL / 2)));
+        for (let k = 1; k <= n; k++) { const c = cellOfPos(Math.max(0, Math.min(WORLD - 1, px + (q.x - px) * k / n)), Math.max(0, Math.min(WORLD - 1, py + (q.y - py) * k / n))); if (discMask[c]) { hit = true; break; } }
+        px = q.x; py = q.y;
+      }
+      if (hit) { G.planRerouted = (G.planRerouted || 0) + 1; goTo(u, u.dest.x, u.dest.y, true); }
+    }
+  } finally { for (const k of set) discMask[k] = 0; }
+}
 
 // --- Ships: open water (naval units, data.js `naval`) ---------------------------------------------------------------------
 // A ship moves only on open water: lake or river cells (terr 4), and under a bridge deck (terr 5 that is not a ford: a span
@@ -2048,12 +2145,17 @@ function nearestFreeCell(c, maxR, not) {   // (not: a set of cells to pass over,
 // planner, aiApproachSpots, asked findPath up to 26 times in one step, a quarter-second stall in a 3 v 3).
 // Infinity where it is out of reach or further. The array is reused: read it before the next call.
 let FIELD = null;
-function pathField(sx, sy, maxCost) {
+function pathField(sx, sy, maxCost, team) {   // (team: R3, worked out on what that side knows of the ground, FOG_PLAN)
+  const plan = team !== undefined ? planOf(team) : null;
+  if (plan) { PLAN = plan; try { return pathFieldOn(sx, sy, maxCost, plan); } finally { PLAN = null; } }
+  return pathFieldOn(sx, sy, maxCost, null);
+}
+function pathFieldOn(sx, sy, maxCost, plan) {
   if (!FIELD || FIELD.d.length !== NCELLS) FIELD = { d: new Float64Array(NCELLS), hk: new Float64Array(NCELLS * 8 + 8), hv: new Int32Array(NCELLS * 8 + 8), key: '' };
   const d = FIELD.d, hk = FIELD.hk, hv = FIELD.hv;
   let s = cellOfPos(sx, sy);
   if (!freeCell(s)) s = nearestFreeCell(s, 3);
-  const key = s + ':' + maxCost + ':' + G.t;   // asked again in the same step (aiPincerStart tries 3 squads, then 2): the same answer
+  const key = s + ':' + maxCost + ':' + G.t + ':' + (plan ? plan.ally : '');   // asked again in the same step (aiPincerStart tries 3 squads, then 2): the same answer
   if (FIELD.key === key) return d;
   FIELD.key = key;
   d.fill(Infinity);
@@ -2075,8 +2177,11 @@ function pathField(sx, sy, maxCost) {
       const dx = DIRS8[i][0], dy = DIRS8[i][1], nx = cx + dx, ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= MAP || ny >= MAP) continue;
       const m = ny * MAP + nx;
-      if (G.block[m] || G.bld[m]) continue;
-      if (dx && dy && (G.block[cy * MAP + nx] || G.bld[cy * MAP + nx] || G.block[ny * MAP + cx] || G.bld[ny * MAP + cx])) continue;
+      if (plan) { if (!planFree(m) || (dx && dy && (!planFree(cy * MAP + nx) || !planFree(ny * MAP + cx)))) continue; }
+      else {
+        if (G.block[m] || G.bld[m]) continue;
+        if (dx && dy && (G.block[cy * MAP + nx] || G.bld[cy * MAP + nx] || G.block[ny * MAP + cx] || G.bld[ny * MAP + cx])) continue;
+      }
       const ng = k + (dx && dy ? 1.414 : 1);
       if (ng < d[m] && n < hk.length) { d[m] = ng; push(ng, m); }
     }
@@ -2097,7 +2202,7 @@ function pathField(sx, sy, maxCost) {
 //   the biggest stutter of a late game (2026-12-03).
 const PATH_SHARE_T = 1, PATH_SHARE_R = 2, PATH_FAIL_T = 3, PATH_FAIL_R = 12;
 let pathMemo = { G: null, share: new Map(), fail: new Map() };
-const pathPassKey = () => (G.wallN && MOVER ? (G.teams[MOVER.team] ? G.teams[MOVER.team].ally : MOVER.team) + (MOVER.cls === 'inf' ? 'i' : '') : '');
+const pathPassKey = () => (PLAN ? 'p' + PLAN.ally + (MOVER && MOVER.cls === 'inf' ? 'i' : '') + '|' : '') + (G.wallN && MOVER ? (G.teams[MOVER.team] ? G.teams[MOVER.team].ally : MOVER.team) + (MOVER.cls === 'inf' ? 'i' : '') : '');
 const cellsNear = (a, b, r) => Math.abs(cellX(a) - cellX(b)) <= r && Math.abs(cellY(a) - cellY(b)) <= r;
 const memoFresh = (m, T) => m && G.t >= m.at && G.t - m.at < T;
 function findPath(sx, sy, tx, ty, rad) {
@@ -2280,8 +2385,8 @@ function processPaths() {
     const u = qi ? G.pathQueue.splice(qi, 1)[0] : G.pathQueue.shift();
     if (!u.alive || !u.needPath || !u.dest) { u.needPath = false; continue; }
     u.needPath = false;
-    MOVER = u;
-    try { u.path = DIAG.flags.nopath ? [{ x: u.dest.x, y: u.dest.y }] : findPath(u.x, u.y, u.dest.x, u.dest.y, u.def.r); } finally { MOVER = null; }   // (diag.js nopath: a straight line, test only)
+    MOVER = u; PLAN = planOf(u.team);   // (R3: the route on what the unit's side knows of the ground)
+    try { u.path = DIAG.flags.nopath ? [{ x: u.dest.x, y: u.dest.y }] : findPath(u.x, u.y, u.dest.x, u.dest.y, u.def.r); } finally { MOVER = null; PLAN = null; }   // (diag.js nopath: a straight line, test only)
     u.pathIdx = 0; u.pathT = G.t;
     if (!u.path || !u.path.length) u.dest = null;
     else if (u.lane && (u.order.type === 'hunt' || u.order.type === 'attack')) laneOffsetPath(u);
@@ -2608,6 +2713,7 @@ function acquire(src, range, weapons, visible, favour) {
     if (!weapons.some((w) => canHit(w, e))) continue;
     if (camoHidden(e, src.team)) continue;
     if (e.kind === 'bld' && fogBlocks(src.team, e)) continue;   // (R2: a structure out of the side's live sight is not fired on)
+    if (fogUnitHidden(src.team, e)) continue;   // (R3: nor a unit)
     if (src.def && src.def.naval && !weapons.some((w) => w && canHit(w, e) && shipReach(src, e, w))) continue;   // a ship: only what it can reach from its own water
     if (e.kind === 'bld' && src.def && src.def.demo && (e.c4T || src.clearT > G.t)) continue;   // a Specialist leaves a structure already set to blow, and gets clear of his own
     if (visible && !visible(e)) continue;
@@ -2732,6 +2838,19 @@ function fogForget(m, id) { const r = m[id]; if (r) r.alive = false; delete m[id
 // What a side may fire on (R2): an enemy structure only while it is in the side's live sight. Out of sight it is remembered and
 // may be ordered at: the units go to where it was seen (engage) and fire once they see it. Attack Ground fires anywhere as before.
 const fogBlocks = (team, t) => !!t && (t.ghost || (t.kind === 'bld' && !t.wall && hostile(team, t.team) && G.mem && !bldLive(liveSight(team), t)));
+// An enemy unit out of the side's live sight (R3, FOG_SIGHTED): never picked or kept as a target (acquire, a defence's, a garrison's,
+// a crewed post's, an aircraft's), whatever a weapon's reach. One ordered at goes to where it was last seen (order.seen) and guards
+// there (engage, airTarget); before, a unit kept firing on (and steering after) one it no longer saw, and picked ones in reach that
+// nobody on its side saw. A shot already on its way flies on (physical); Attack Ground and the General's powers fire at a spot,
+// blind, as before.
+const FOG_SIGHTED = true;
+const fogUnitHidden = (team, t) => FOG_SIGHTED && !!t && t.kind === 'unit' && !!G.mem && !G.remote && hostile(team, t.team) && !liveSight(team)[cellOfPos(Math.max(0, Math.min(WORLD - 1, t.x)), Math.max(0, Math.min(WORLD - 1, t.y)))];
+function fogLoseUnit(u) {   // (an order at an enemy unit now out of sight: to where it was last seen, guarding there)
+  const s = u.order && u.order.seen;
+  u.target = null;
+  if (u.order && u.order.area && typeof saaNext === 'function' && saaNext(u)) return;   // (Smart Area Attack: its next target)
+  if (s) { setGuard(u, s.x, s.y); if (u.cls !== 'air') goTo(u, s.x, s.y); } else setGuard(u, u.x, u.y);
+}
 // Live sight for a while round a spot, for a side and its allies (a shot from the fog, a Spy Plane's pass).
 function glimpse(team, x, y, r, dur) {
   if (G.remote) return;
@@ -2759,12 +2878,33 @@ function fogRemember() {
     const wm = G.wallMem || (G.wallMem = {});
     let W = G.wall ? wm[t.ally] : null, wFresh = false;   // eslint-disable-line no-unused-vars
     if (G.wall && (!W || W.w.length !== NCELLS)) { W = wm[t.ally] = { w: G.wall.slice(), t: Int16Array.from(G.wallTeam || []), h: Uint16Array.from(G.wallHp || []) }; wFresh = true; }   // (started from the walls as they are: under the shroud nothing shows, and ground is learnt as it is uncovered)
+    // (R3) What stands in the way, as last seen, for planning routes (G.obsMem: per cell 1 the ground blocked (rock, water, a hard
+    // wall, a house, a span down), 2 a structure; started from the map as laid out, without structures; an older save starts from
+    // the ground as it is). A cell found different on looking (it was out of sight at the last look: a discovery) re-routes the
+    // alliance's units whose route passes there (planDiscover).
+    const OM = G.obsMem || (G.obsMem = {});
+    let O = OM[t.ally];
+    if (!O || O.length !== NCELLS) { O = OM[t.ally] = new Uint8Array(NCELLS); for (let c = 0; c < NCELLS; c++) O[c] = G.block[c] ? 1 : 0; }
+    if (obsPrev.G !== G) obsPrev = { G, m: {} };
+    const ob = obsPrev.m[t.ally] || (obsPrev.m[t.ally] = { cur: null, prev: null });
+    if (ob.cur !== s) { ob.prev = ob.cur; ob.cur = s; }
+    const prev = ob.prev, disc = [];
     let any = false;
     for (let c = 0; c < NCELLS; c++) {
       const nu = f[c] && !(pf && pf.length === f.length ? pf[c] : 0);
       if (nu) { if (fresh) fresh[c] = 1; else pf[c] = 2; any = true; }
-      if (nu || s[c]) { om.ore[c] = G.ore[c]; om.gem[c] = G.gem[c]; }
+      if (nu || s[c]) {
+        om.ore[c] = G.ore[c]; om.gem[c] = G.gem[c];
+        const v = (G.block[c] ? 1 : 0) | (G.bld[c] ? 2 : 0);
+        if (O[c] !== v || (W && W.w[c] !== G.wall[c])) { if (prev && !prev[c]) disc.push(c); O[c] = v; }
+      }
       if (W && (nu || s[c])) { W.w[c] = G.wall[c]; W.t[c] = G.wallTeam ? G.wallTeam[c] : 0; W.h[c] = G.wallHp ? G.wallHp[c] : 0; }
+    }
+    if (disc.length) planDiscover(t.ally, disc);
+    // (R3) Bridge spans as last seen (G.spanMem: { hp, alive } each; started from the map's, all standing).
+    if (G.spans && G.spans.length) {
+      const sm = G.spanMem || (G.spanMem = {}), S = sm[t.ally] || (sm[t.ally] = G.spans.map((x) => ({ hp: x.hp, alive: x.alive })));
+      G.spans.forEach((x, i) => { if (!S[i]) S[i] = { hp: x.hp, alive: x.alive }; if (x.cells.some((c) => s[c])) { S[i].hp = x.hp; S[i].alive = x.alive; } });
     }
     const nw = fresh || pf, isNew = (c) => fresh ? fresh[c] : pf[c] === 2;
     // (remembered: structures not of this alliance, and village houses whoever holds them)
@@ -5142,7 +5282,7 @@ function updateUnit(u, dt) {
   if (u.def.harvester) { updateHarvester(u, dt); followPath(u, dt); checkStuck(u, dt); return; }
 
   const o = u.order, w = u.def.weapon, sight = u.def.sight * CELL;
-  if (u.target && (!u.target.alive || !canTarget(u, u.target))) u.target = null;
+  if (u.target && (!u.target.alive || !canTarget(u, u.target) || (fogUnitHidden(u.team, u.target) && !(o.type === 'attack' && o.target === u.target)))) u.target = null;   // (R3: one out of sight is let go)
   u.think -= dt;
   if (u.think <= 0) {
     u.think = 0.35 + Math.random() * 0.2;
@@ -5258,6 +5398,10 @@ function engage(u, t, dt) {
     if (u.order.type === 'attack' && u.order.target === t) { setGuard(u, u.x, u.y); say(u.team, 'Target out of reach'); }
     u.target = null; return;
   }
+  if (t.kind === 'unit' && u.order && u.order.type === 'attack' && u.order.target === t) {   // (R3: a unit ordered at: where it was last seen)
+    if (fogUnitHidden(u.team, t)) { fogLoseUnit(u); return; }
+    u.order.seen = { x: Math.round(t.x), y: Math.round(t.y) };
+  } else if (fogUnitHidden(u.team, t)) { u.target = null; return; }
   if (fogBlocks(u.team, t)) {   // (R2: an enemy structure out of sight: ordered at it, to where it was seen; never fired on unseen)
     if (!(u.order && u.order.type === 'attack' && u.order.target === t)) { u.target = null; return; }
     if (!u.needPath && (!u.dest || Math.hypot(u.dest.x - t.x, u.dest.y - t.y) > 40)) goTo(u, t.x, t.y);
@@ -6032,6 +6176,8 @@ function airTarget(u) {
   // An ordered target: the Comanche with its gun spent cannot touch a building with its tank missiles, so meanwhile it takes on
   // a tank or Ore Truck in reach (or, with none, goes home to rearm: gunSpent) instead of hovering over the target for ever.
   if (o.type === 'attack') fogResolve(u);
+  if (o.type === 'attack' && o.target.kind === 'unit' && o.target.alive) { if (fogUnitHidden(u.team, o.target)) { fogLoseUnit(u); return null; } else o.seen = { x: Math.round(o.target.x), y: Math.round(o.target.y) }; }   // (R3)
+  if (u.target && fogUnitHidden(u.team, u.target)) u.target = null;
   if (o.type === 'attack') { if (o.target.alive) { if (!u.def.standoff || ws.some((w) => canHit(w, o.target))) return o.target; } else if (!(o.area && saaNext(u))) setGuard(u); else return u.order.target; }
   if (o.type === 'move' && u.def.fly === 'heli') return null;
   // A defender keeps the raider base defence gave it, however far away: each jet has its own.
@@ -7153,7 +7299,7 @@ function updateBuilding(b, dt) {
     b.think = 0.3;
     if (b.def.camo) for (const e of G.entities) if (e.alive && e.kind === 'unit' && hostile(e.team, b.team) && !isAirborne(e) && Math.hypot(e.x - b.x, e.y - b.y) < CAMO_DETECT) { b.revealT = CAMO_REVEAL; break; }
     const src = { x: b.x, y: b.y, team: b.team };
-    if (!b.target || !b.target.alive || distTo(src, b.target) > w.range || !clearShot(b, b.target, w)) b.target = acquire(src, w.range, [w]);
+    if (!b.target || !b.target.alive || distTo(src, b.target) > w.range || !clearShot(b, b.target, w) || fogUnitHidden(b.team, b.target) || fogBlocks(b.team, b.target)) b.target = acquire(src, w.range, [w]);   // (R3: one out of sight: another)
   }
   const t = b.target;
   if (!t || !t.alive) return;
@@ -8380,7 +8526,7 @@ function update(dt) {
   if (DS) lapD('prod');
   const T = G.timers;
   if ((T.power -= dt) <= 0) { T.power = 0.5; updatePower(); }
-  if ((T.shroud -= dt) <= 0) { T.shroud = 0.25; revealAround(); fogRemember(); if (typeof markFlush === 'function' && G.markWait) markFlush(); }
+  if ((T.shroud -= dt) <= 0) { T.shroud = 0.25; revealAround(); fogRemember(); if (typeof markFlush === 'function' && (G.markWait || G.digWait)) markFlush(); }
   if ((T.ore -= dt) <= 0) { T.ore = 2; growOre(); }
   // Each side thinks (aiThink) and sends out its groups (launchGroups) once a second, but the sides take turns
   // through the second instead of all in one step (in a 3 v 3 that one step stalled a phone for a tenth of a second).

@@ -2870,6 +2870,7 @@ function markLive(m) {
 }
 // The marks waiting out of sight (R2): painted once any of their ground is in the player's live sight, in the order they were made.
 function markFlush() {
+  if (typeof digFlush === 'function') digFlush();   // (R3: the digging out of sight, world.js G.digWait)
   const W = G.markWait;
   if (!W || !W.length || !fogHostView()) return;
   let j = 0;
@@ -3653,7 +3654,7 @@ function drawBridges(g, x0, y0, x1, y1) {
   const quad = (pts, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); g.fill(); };
   try {
     // (each bridge the same every frame while its spans stand: gl.js R.keep puts in the same quads again)
-    const spans = (G.spans || []).map((s) => (s.alive ? 1 : 0)).join('');
+    const spans = (G.spans || []).map((s) => (spanView(s).alive ? 1 : 0)).join('');   // (R3: as the player knows them, world.js spanView)
     for (const b of G.bridges) {
       const B = bridgeOf(b);
       if (!B.pic || B.x1 < x0 || B.x0 > x1 || B.y1 < y0 || B.y0 > y1) continue;
@@ -3663,7 +3664,7 @@ function drawBridges(g, x0, y0, x1, y1) {
   function oneBridge(b, B) {
     {
       const at = (t, v, h) => [b.a.x + B.ux * t - B.uy * v + LV[0] * h, b.a.y + B.uy * t + B.ux * v + LV[1] * h];
-      const standing = (t) => { const p = at(t, 0, 0), c = cellOfPos(Math.max(0, Math.min(WORLD - 1, p[0])), Math.max(0, Math.min(WORLD - 1, p[1]))); return G.terr[c] !== 4; };   // (not over a span that is down)
+      const standing = (t) => { const p = at(t, 0, 0), c = cellOfPos(Math.max(0, Math.min(WORLD - 1, p[0])), Math.max(0, Math.min(WORLD - 1, p[1]))); return terrView(c) !== 4; };   // (not over a span that is down; R3: as the player knows it)
       const hw = B.bw / 2;
       // Piers (concrete: a slab across the deck, two faces) or bents of piles (timber), from the water up to the deck's underside, where
       // world.js bridgePiers puts them (ships sail between them, not through).

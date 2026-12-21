@@ -1096,10 +1096,11 @@ function draw() {
     else v.clearRect(0, 0, v.canvas.width, v.canvas.height);
     if (!G) return;
     // A bridge span destroyed or rebuilt: the minimap's terrain follows.
-    const sig = (G.spans || []).map((s) => (s.alive ? 1 : 0)).join('');
+    // (R3: as the player knows it, world.js spanView and terrView: a span lost out of sight is drawn standing until they look there)
+    const sig = (G.spans || []).map((s) => (spanView(s).alive ? 1 : 0)).join('');
     if (sig !== spanSig) {
       spanSig = sig;
-      for (const s of G.spans || []) for (const c of s.cells) { mtctx.fillStyle = terrainMini()[G.terr[c]]; mtctx.fillRect(cellX(c), cellY(c), 1, 1); }
+      for (const s of G.spans || []) for (const c of s.cells) { mtctx.fillStyle = terrainMini()[terrView(c)]; mtctx.fillRect(cellX(c), cellY(c), 1, 1); }
       radarWas = null;
     }
     // The world box round a turned screen is about twice the screen's area, so things are also culled by where they
@@ -1265,7 +1266,7 @@ function draw() {
     }
     if (glRec) GLR.listDepth(null);
     if (typeof bridgeSprite === 'function' || v11B) (G.bridges || []).forEach((b, bi) => {   // (this build: no generic bridge picture; Copper Bluffs' V11 bridge)
-      const down = (G.spans || []).some((s) => s.bi === bi && !s.alive);
+      const down = (G.spans || []).some((s) => s.bi === bi && !spanView(s).alive);
       if (down && !v11B) return;
       const b11 = v11B ? tpackV11Bridge(b) : null;
       if (down) {   // (contributor's change by JGFortanelli: the V11 bridge destroyed, its broken ends and wreckage, tpack.js)
@@ -1285,7 +1286,7 @@ function draw() {
       if (glRec) GLR.listDepth(null);
     });
     // Destroyed bridge spans: water and broken ends over the painted bridge (art.js spanRuin).
-    for (const s of G.spans || []) if (!s.alive && !(v11B && G.bridges[s.bi] && tpackV11Bridge(G.bridges[s.bi])) && s.x > ox - 400 && s.x < ox + bw + 400 && s.y > oy - 400 && s.y < oy + bh + 400) { const p = spanRuin(s); v.drawImage(p.c, p.x, p.y); }
+    for (const s of G.spans || []) if (!spanView(s).alive && !(v11B && G.bridges[s.bi] && tpackV11Bridge(G.bridges[s.bi])) && s.x > ox - 400 && s.x < ox + bw + 400 && s.y > oy - 400 && s.y < oy + bh + 400) { const p = spanRuin(s); v.drawImage(p.c, p.x, p.y); }
     const x0 = ox - 80, y0 = oy - 80, x1 = ox + bw + 80, y1 = oy + bh + 80;
     const inView = (e) => e.x > x0 && e.x < x1 && e.y > y0 && e.y < y1 && onScr(e.x, e.y);
     lap('gnd'); if (typeof lowVegDraw === 'function') lowVegDraw(v, ox - 20, oy - 4, ox + bw + 20, oy + bh + 40, (x, y) => onScr(x, y, 30, 20, 40), vx, vy, VW, VH);   // V7 undergrowth (art.js): over the ground, under bodies, wrecks, trees and units
@@ -1562,7 +1563,8 @@ function draw() {
       // Bridge spans: health while under fire or while a ground target is being picked.
       for (const s of G.spans || []) {
         if (!G.seen[idx(Math.floor(s.x / CELL), Math.floor(s.y / CELL))]) continue;
-        if (s.alive && (G.t - s.hitT < 3 || aimSpan)) drawHealth(v, s, ...toView(...liftPt(s.x, s.y, 2)), 40);
+        const sv = spanView(s);   // (R3: its health as last seen out of sight; hits out of sight are not shown)
+        if (sv.alive && ((sv === s && G.t - s.hitT < 3) || aimSpan)) drawHealth(v, sv === s ? s : Object.assign({}, s, sv), ...toView(...liftPt(s.x, s.y, 2)), 40);
       }
       for (const h of G.houses || []) {
         if (!h.alive || !houseSeen(h) || !inView(h)) continue;

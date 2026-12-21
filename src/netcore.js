@@ -62,9 +62,11 @@ const NetCore = (() => {
   // To an opponent (not the side itself, not an ally, not a spectator or replay, P.all): only what that side could see of the other.
   // General Rank: the public rank alone (no XP, unspent points, choices bought or log: gen.pub marks the stand-in); no power charges,
   // research under way or research done. What the powers do still reaches them as effects, flights and shells they see.
-  const PRIVATE = ['powers', 'powerPen', 'upgrades', 'research', 'labs'];
+  // (R3, dynamic fog: nor its credits, power, build queues, what it waits on, its Auto Dispatch and assist settings; its battle
+  // statistics only once the battle is over, for the debrief. Before, an opponent's copy was sent them all the battle long.)
+  const PRIVATE = ['powers', 'powerPen', 'upgrades', 'research', 'labs', 'credits', 'power', 'queues', 'waiting', 'auto', 'focusSide', 'assist', 'assistSide'];
   const pubGen = (g) => ({ pub: true, rank: g ? g.rank : 1, xp: 0, pts: 0, spent: {}, pk: 0, pv: 0, sg: 0, sp: 0, sw: [], log: [] });
-  const teamPublicJSON = (t) => JSON.stringify(Object.fromEntries(TEAM.filter((k) => !PRIVATE.includes(k)).map((k) => [k, k === 'credits' ? Math.round(t[k]) : k === 'gen' ? pubGen(t.gen) : t[k]])), rep);
+  const teamPublicJSON = (t) => JSON.stringify(Object.fromEntries(TEAM.filter((k) => !PRIVATE.includes(k) && (k !== 'stats' || G.over)).map((k) => [k, k === 'gen' ? pubGen(t.gen) : t[k]])), rep);
 
   // A remote player: side is the side they command. full: the next snapshot carries everything and
   // their copy starts afresh (after a reconnect).
@@ -163,7 +165,7 @@ const NetCore = (() => {
     // their spot is in this player's live sight, or their side saw the spot as it was made (ev._sa); one made out of sight waits in P.markWait and goes once they look there, so a
     // fight they never saw is not told by its marks. Each goes once; an aftermath item keeps its own birth time and life, and one
     // already over by then is dropped on arrival (aftermath.js amPut).)
-    const decalAt = decalXY, saw = (v) => typeof v._sa === 'number' && !!(v._sa & (1 << (allyOf(P.side) & 31)));
+    const myBit = 1 << (allyOf(P.side) & 31), decalAt = decalXY, saw = (v) => typeof v._sa === 'number' && !!(v._sa & myBit);
     const MW = P.markWait || (P.markWait = []);
     const mine = [];
     if (MW.length && !P.all) { let j = 0; for (const v of MW) { if (seen(...decalAt(v))) mine.push(v); else MW[j++] = v; } MW.length = j; }
@@ -173,6 +175,8 @@ const NetCore = (() => {
       if (ok) mine.push(v);
     }
     if (MW.length > MARK_WAIT) MW.splice(0, MW.length - MARK_WAIT);
+    // (R3: a kept mark (G.keepMarks, a co-op battle's) notes each alliance it has gone to, so a continued battle sends each side only its own)
+    if (!P.all) for (const v of mine) if (v[0] === 'd' && v._k) v._k[2] = (v._k[2] || 0) | myBit;
     if (mine.length) s.ev = mine.map((v) => (v[0] === 'e' ? (v.length > 3 ? ['e', v[1], v[3], v[4]] : ['e', v[1]]) : v[0] === 'c' ? ['c', v[1], v[2], v[3]] : v));
     // A replay's recorder: how long before this snapshot each event happened, in hundredths of a second (replay.js plays
     // them then; replays without `et` spread each snapshot's sounds instead).
@@ -223,7 +227,9 @@ const NetCore = (() => {
     }
     // Bridge spans that can be destroyed: all of them whenever one changes (health, standing).
     if (G.spans && G.spans.length) {
-      const sp = JSON.stringify(G.spans.map((x) => [Math.max(0, Math.ceil(x.hp)), x.alive ? 1 : 0]));
+      // (R3: each as this player's side knows it: as it is while any of its cells is in their live sight, else as last seen,
+      // world.js spanKnown; before, every span's fall and health went to everyone wherever it was)
+      const sp = JSON.stringify(G.spans.map((x0) => { const x = P.all || P.watch ? x0 : spanKnown(x0, P.side); return [Math.max(0, Math.ceil(x.hp)), x.alive ? 1 : 0]; }));
       if (sp !== P.spSent) { P.spSent = sp; s.sp = JSON.parse(sp); }
     }
     // Village houses: health (0: down), the side holding it and how many are in it, all of them whenever one changes.
@@ -239,7 +245,12 @@ const NetCore = (() => {
     // (it could not reconnect) still has its graphs. Each list goes from where this player's copy is.
     const L = G.log, ls = P.logSent || (P.logSent = [0, 0, 0]);
     if (L.samples.length > ls[0] || L.events.length > ls[1] || L.fallen.length > ls[2]) {
-      s.log = { at: ls.slice(), s: L.samples.slice(ls[0]), e: L.events.slice(ls[1]), f: L.fallen.slice(ls[2]).map(pack), w: L.waves };
+      // (R3: an opponent's columns (army, income, structures, refineries, trucks), its events, its fallen and its waves only once the
+      // battle is over (the 'end' message carries the whole log); before, every side's were sent all the battle long)
+      const open = P.all || P.watch || !!G.over, fr = (i) => open || friendly(i, P.side);
+      const smp = (x) => (open ? x : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? v.map((y, i) => (fr(i) ? y : null)) : v])));
+      const mineOf = (x) => open || x.team === undefined || fr(x.team);
+      s.log = { at: ls.slice(), s: L.samples.slice(ls[0]).map(smp), e: L.events.slice(ls[1]).filter(mineOf), f: L.fallen.slice(ls[2]).filter(mineOf).map(pack), w: open ? L.waves : L.waves.map((y, i) => (fr(i) ? y : 0)) };
       P.logSent = [L.samples.length, L.events.length, L.fallen.length];
     }
     if (G.over) s.over = { winner: G.over.winner, t: round(G.over.t) };
@@ -287,7 +298,9 @@ const NetCore = (() => {
         queueEv(ev);
         // The game server keeps the marks of a co-op battle (G.keepMarks, saved with it), so phones continuing it get its
         // scars back (server.js sends them with 'marks'); the newest KEEP_MARKS, about 60 B each.
-        if (G && G.keepMarks) { G.keepMarks.push([n, ev[2]]); if (G.keepMarks.length > KEEP_MARKS) G.keepMarks.splice(0, G.keepMarks.length - KEEP_MARKS); }
+        // (R3: with the alliances it has gone to, a bit each: [name, arguments, bits]; netcore snapshot sets them, server.js sends a
+        // continued battle's marks to each side by them)
+        if (G && G.keepMarks) { const k = [n, ev[2], 0]; ev._k = k; G.keepMarks.push(k); if (G.keepMarks.length > KEEP_MARKS) G.keepMarks.splice(0, G.keepMarks.length - KEEP_MARKS); }
       }
       return ORIG[n].apply(this, a);
     };

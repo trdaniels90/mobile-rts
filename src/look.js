@@ -52,7 +52,7 @@ function gLift(x, y, noDig) {
   if (HILL_DRAW_G !== G) hillDrawSync();
   const m = Math.min(x, y, WORLD - x, WORLD - y);
   if (m <= 0) return 0;
-  const h0 = hgtAt(x, y, true), h = h0 * VK * HILL_DRAW + (G.dig && !noDig ? (hgtAt(x, y) - h0) * DIG_SHOW : 0);
+  const h0 = hgtAt(x, y, true), h = h0 * VK * HILL_DRAW + (G.dig && !noDig ? (hgtAt(x, y, 'view') - h0) * DIG_SHOW : 0);   // (R3: as the player knows it, world.js G.digView)
   if (m >= HILL_EDGE) return h;
   const k = m / HILL_EDGE;
   return h * k * k * (3 - 2 * k);

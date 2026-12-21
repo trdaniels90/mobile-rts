@@ -44,7 +44,13 @@ const { chromium, devices } = require('playwright');
   // G.marks), and 10 weapon scorches, one to a patch, which since Round 3 (22c59364, "aging scars") lie on the ground as
   // aftermath (aftermath.js amScar: G.aftermath 'scar', they age and fade) instead of G.marks. The first version of this test
   // made 30 weapon scorches and counted G.marks, where they no longer go.
-  R.run('for (let i = 0; i < 30; i++) scorch(G.tctx, 300 + i * 20, 400, 12, i, true); for (let i = 0; i < 10; i++) scorch(G.tctx, 300 + i * 160, 560, 12, 100 + i); 0');
+  // (Dynamic fog R3: a continued battle sends each side only the marks it had been sent, server.js. So the co-op side has these in
+  // sight as they are made (a 2 s look over both rows, world.js glimpse, as a Radar Sweep would), and five more are made far off,
+  // out of its sight: those must not come back with the battle, only once it looks there (the positive control).)
+  R.run('glimpse(0, 1020, 480, 36, 2); for (let i = 0; i < 30; i++) scorch(G.tctx, 300 + i * 20, 400, 12, i, true); for (let i = 0; i < 10; i++) scorch(G.tctx, 300 + i * 160, 560, 12, 100 + i); 0');
+  const far = R.run('(() => { const cy = buildingsOf(1).find((b) => b.type === "cy") || buildingsOf(1)[0]; const x = Math.round(cy.x), y = Math.round(cy.y + 90); var farMark = [x, y]; for (let i = 0; i < 5; i++) scorch(G.tctx, x - 40 + i * 20, y, 12, 900 + i, true); return JSON.stringify({ x, y, kept: G.keepMarks.filter((m) => Math.abs(m[1][2] - y) < 2).length, all: G.keepMarks.length, unseen: !liveSight(0)[cellOfPos(x, y)] && !liveSight(2)[cellOfPos(x, y)] }); })()');
+  const farAt = JSON.parse(far);
+  check(farAt.unseen, `five more scorch marks made out of the co-op side's sight (at ${farAt.x}, ${farAt.y}, by the enemy yard; kept ${farAt.kept} of ${farAt.all})`);
   await A.waitForTimeout(500);
   const before = { t: R.G.t, n: R.G.entities.filter((e) => e.alive).length };
   // B opens the menu: Save and leave shows; two taps.
@@ -76,6 +82,9 @@ const { chromium, devices } = require('playwright');
   const after = await Promise.all([A, B].map((p) => p.evaluate(() => ({ me: G.me, t: G.t, mine: G.entities.filter((e) => e.alive && e.team === G.me).length, match: Report.matchId }))));
   const scorches = await Promise.all([A, B].map((p) => p.evaluate(() => G.marks.filter((m) => m[1] === 'scorch').length)));
   check(scorches.every((n) => n >= 30), `each phone has the saved scorch marks again (${scorches})`);
+  const farOn = await Promise.all([A, B].map((p) => p.evaluate((f) => G.marks.filter((m) => m[1] === 'scorch' && Math.abs(m[2][1] - f.y) < 2 && Math.abs(m[2][0] - f.x) <= 60).length, farAt)));
+  const farWait = R2.seats.map((s) => (s.peer.markWait || []).filter((v) => v[1] === 'scorch' && Math.abs(v[2][2] - farAt.y) < 2).length);
+  check(farOn.every((n) => n === 0) && farWait.every((n) => n === 5), `but not the five made out of their sight: none on either phone (${farOn}), five waiting for each until they look there (${farWait}; kept on the server ${JSON.stringify(R2.G.keepMarks.filter((m) => m[0] === 'scorch' && Math.abs(m[1][2] - farAt.y) < 2).map((m) => m[2]))})`);
   // (aftermath.js amPut leaves nothing on open water, in a ford or under a structure: amWater says which of the 10 spots take one.)
   const scars = await Promise.all([A, B].map((p) => p.evaluate(() => [(G.aftermath || []).filter((a) => a.k === 'scar' && Math.abs(a.y - 560) < 30).length,
     Array.from({ length: 10 }, (_, i) => 300 + i * 160).filter((x) => !amWater(x, 560)).length])));

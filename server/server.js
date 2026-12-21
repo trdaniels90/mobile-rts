@@ -397,10 +397,18 @@ function start(R) {
   R.seats.forEach((s) => send(s.ws, { k: 'start', seed, faction: sides[0].faction, match, map: R.map, side: s.side, sides: pub, mode: R.mode, diff,
     pace: R.G.pace || 'control', drop: R.G.drop || '32', save: R.saveId, resume: rs ? Math.round(R.G.t) : undefined }));
   // A continued battle: its scorch marks, craters and wrecks, for the phones to put on their ground again.
+  // (R3, dynamic fog: each side gets the marks it had been sent (a bit per alliance on each, netcore); the others wait for it in its
+  // snapshots' queue (P.markWait) until it looks there. A mark kept before R3 has no bits and goes to everyone, as before.)
   if (rs) {
     if (!R.G.keepMarks) R.G.keepMarks = [];   // (a save from before marks were kept)
-    const marks = JSON.stringify({ k: 'marks', list: R.G.keepMarks });
-    R.seats.forEach((s) => send(s.ws, marks));
+    R.seats.forEach((s) => {
+      const bit = 1 << (R.run(`allyOf(${s.side | 0})`) & 31), list = [], wait = s.peer.markWait || (s.peer.markWait = []);
+      for (const m of R.G.keepMarks) {
+        if (m.length < 3 || (m[2] & bit)) { list.push([m[0], m[1]]); continue; }
+        const ev = ['d', m[0], m[1]]; ev._k = m; wait.push(ev);
+      }
+      send(s.ws, JSON.stringify({ k: 'marks', list }));
+    });
   }
   clearInterval(R.timer);
   R.timer = setInterval(() => tick(R), Math.round(STEP * 1000 / Math.max(1, SPEED)));
@@ -757,7 +765,9 @@ function onMessage(ws, m, st) {
         st.room = room; st.seat = seat;
         send(ws, { k: 'room', code: room.code, lead: room.seats[0] === seat });
         if (room.phase === 'battle' && seat.peer) {
+          const was = seat.peer;
           seat.peer = room.NetCore.peer(seat.side, true);   // a full snapshot starts its copy afresh
+          if (was && was.markWait) seat.peer.markWait = was.markWait;   // (R3: the marks still waiting for them keep waiting, not lost or sent)
           if (room.boot) sendBoot(room); else send(ws, { k: 'run' });   // (its copy may have missed the start)
         } else sendLobby(room);
         log(room.code, seat.name, 'is back');
