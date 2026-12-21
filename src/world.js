@@ -1836,6 +1836,7 @@ function planFree(c) {
   const b = G.bld[c];
   if (b) { const e = G.byId.get(b); if (e && alliedSides(e.team, P.team)) return false; }   // (our own and allies' structures: known wherever they are)
   if (P.M[c] & 2) return false;   // (a structure remembered there)
+  if (G.wall && ((G.wall[c] && G.wallTeam && alliedSides(G.wallTeam[c], P.team)) || (P.W && P.W.w[c] && alliedSides(P.W.t[c], P.team)))) return trueFree(c);   // (our own and allies' walls too)
   const w = P.W && WALL_BY_ID[P.W.w[c]];
   if (w && !w.hard) return MOVER ? (w.wire ? MOVER.cls !== 'inf' : alliedSides(MOVER.team, P.W.t[c])) : false;
   return true;
@@ -2845,7 +2846,7 @@ const fogBlocks = (team, t) => !!t && (t.ghost || (t.kind === 'bld' && !t.wall &
 // there (engage, airTarget); before, a unit kept firing on (and steering after) one it no longer saw, and picked ones in reach that
 // nobody on its side saw. A shot already on its way flies on (physical); Attack Ground and the General's powers fire at a spot,
 // blind, as before.
-const FOG_SIGHTED = true;
+let FOG_SIGHTED = true;   // (let: tests compare with R2's firing)
 const fogUnitHidden = (team, t) => FOG_SIGHTED && !!t && t.kind === 'unit' && !!G.mem && !G.remote && hostile(team, t.team) && !liveSight(team)[cellOfPos(Math.max(0, Math.min(WORLD - 1, t.x)), Math.max(0, Math.min(WORLD - 1, t.y)))];
 function fogLoseUnit(u) {   // (an order at an enemy unit now out of sight: to where it was last seen, guarding there)
   const s = u.order && u.order.seen;

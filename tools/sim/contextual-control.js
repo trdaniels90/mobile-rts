@@ -145,7 +145,8 @@ r = J(run, `const p = spot(0.3), x = {}; me.auto = true;
   const each = (name, f) => { const a = autoUnits('mtank', 2, { x: cy0.x + 150 + Object.keys(x).length * 70, y: cy0.y + 160 }); f(a); step(3); const r0 = after(a, 60); x[name] = r0.ctl + (r0.staged ? '/STAGED' : '') + (r0.hunt && name !== 'ATTACK button' ? '/HUNT' : ''); };
   each('move', (a) => commandMove(a, p.x, p.y)); each('attack move', (a) => commandAttackMove(a, p.x, p.y + 60)); each('guard', (a) => commandGuard(a, p.x, p.y + 120)); each('attack ground', (a) => commandAttackGround(a, p.x + 200, p.y));
   each('stop', (a) => commandStop(a)); each('ATTACK button', (a) => commandHunt(a));
-  const e = tough(mk('htank', 1, 2, { x: p.x + 300, y: p.y + 200 })); for (const u of e) u.cstance = 'holdfire'; each('attack', (a) => commandAttack(a, e[0])); each('Smart Area Attack', (a) => commandAreaAttack(a, e));
+  const e = tough(mk('htank', 1, 2, { x: p.x + 300, y: p.y + 200 })); for (const u of e) u.cstance = 'holdfire'; if (typeof glimpse === 'function') glimpse(0, e[0].x, e[0].y, 6, 600);   // (fog R3: in the player's sight, as anything they order at is; before, the attack order took tanks there to see them for the next)
+  each('attack', (a) => commandAttack(a, e[0])); each('Smart Area Attack', (a) => commandAreaAttack(a, e));
   const eng = autoUnits('engineer', 1, { x: cy0.x + 100, y: cy0.y + 220 }); const d = addBuilding('depot', me, cy0.cx + 6, cy0.cy + 8); d.buildT = 1; d.hp = Math.round(d.maxHp * 0.5); commandEngineer(eng, d); x['engineer'] = unitControl(eng[0]);
   const st = autoUnits('mtank', 2, { x: cy0.x - 150, y: cy0.y + 160 }); setStance(st, 'hold'); step(2); const rs = after(st, 60); x['stance only (Hold Position)'] = rs.ctl + '/staged ' + rs.staged + '/hunting ' + rs.hunt + '/moved ' + rs.worst; return x;`);
 const direct = ['move', 'attack move', 'guard', 'attack ground', 'stop', 'ATTACK button', 'attack', 'Smart Area Attack', 'engineer'];

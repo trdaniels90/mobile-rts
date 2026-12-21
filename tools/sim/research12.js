@@ -147,6 +147,7 @@ if (on('tuning')) {
       const s = addUnit('sentinel', A, SX, SY); setGuard(s, s.x, s.y);
       ${mode === 'cdonly' ? "s.def = Object.assign({}, s.def, { intercept: Object.assign({}, s.def.intercept, { up: Object.assign({}, s.def.intercept.up, { chance: s.def.intercept.chance }) }) });" : ''}
       for (let i = 0; i < 15; i++) { const f = addUnit('rocket', B, SX + 110 + (i % 5) * 9, SY - 40 + Math.floor(i / 5) * 40); f.def = Object.assign({}, f.def, { speed: 0 }); setGuard(f, f.x, f.y); ${stagger ? 'f.cd = 0.1 * i;' : ''} foes.push(f); }
+      if (typeof glimpse === 'function') glimpse(B.id, SX, SY, 8, ${T} + 10);   // (fog R3: rocket soldiers fire only on what their side sees, and their reach, 7.5 cells, passes their sight, 5: the tanks kept in B's sight, as by a spotter, so all 15 fire as before)
       const seen = new Set(), denied = new Set(), tried = new Set(), orig = escortStep; let rockets = 0, frames = 0;
       escortStep = function (p, t) {
         if (t && t.alive && t.team === s.team && G.t >= (t.saveT || 0) && s.alive && Math.hypot(p.x - s.x, p.y - s.y) <= s.def.intercept.r) {
