@@ -46,6 +46,36 @@ if (process.argv[2] === '--table') {   // (node fog-r3-perf.js --table a.json b.
   console.log(rows.join('\n'));
   process.exit(0);
 }
+if (process.argv[2] === '--summary') {
+  // node fog-r3-perf.js --summary <tag>=<a.json,b.json,...> ...: runs grouped (one group a tree and map), each measure as the mean over the
+  // runs of each run's mean / p95 / p99 / worst, with the spread (smallest to largest run) in brackets.
+  const groups = process.argv.slice(3).map((g) => { const i = g.indexOf('='); return [g.slice(0, i), g.slice(i + 1).split(',').filter(Boolean).map((f) => JSON.parse(fs.readFileSync(f, 'utf8')))]; });
+  const get = (r, k) => (k.startsWith('snap.') ? (r.snapshot ? { build: r.snapshot.perPeer.build, serialize: r.snapshot.perPeer.serialize, bytes: r.snapshot.perPeer.bytes, roundBytes: r.snapshot.perRound.bytes, fullBytes: r.snapshot.full.bytes, fullBuild: r.snapshot.full.build }[k.slice(5)] : null) : r.ms[k]);
+  const f = (v) => (Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en') : Math.abs(v) >= 10 ? v.toFixed(1) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(3));
+  const cell = (rs, k, q) => { const v = rs.map((r) => get(r, k)).filter(Boolean).map((s) => s[q]); if (!v.length) return '-'; const m = v.reduce((a, b) => a + b, 0) / v.length; return v.length > 1 ? `${f(m)} (${f(Math.min(...v))}-${f(Math.max(...v))})` : f(m); };
+  const K = ['tick', 'sim', 'rest', 'fogRemember', 'liveSight', 'revealAround', 'nav', 'findPath', 'pathFieldOn', 'pathField', 'planDiscover', 'processPaths', 'snap.build', 'snap.serialize', 'snap.bytes', 'snap.roundBytes', 'snap.fullBuild', 'snap.fullBytes'];
+  const out = ['| Measure (ms a step, bytes) | ' + groups.map(([g, rs]) => `${g} (${rs.length} run${rs.length > 1 ? 's' : ''}; units at the end ${rs.map((r) => r.units).join('/')})`).join(' | ') + ' |', '|---|' + groups.map(() => '---|').join('')];
+  for (const k of K) for (const q of ['mean', 'p95', 'p99', 'worst']) { if (k.startsWith('snap.full') && q !== 'mean') continue; const cs = groups.map(([, rs]) => cell(rs, k, q)); if (cs.every((c) => c === '-')) continue; out.push(`| ${k} ${q} | ${cs.join(' | ')} |`); }
+  out.push('| profiler cost ms a step (calibrated) | ' + groups.map(([, rs]) => f(rs.reduce((a, r) => a + r.profiler.msPerTick, 0) / rs.length)).join(' | ') + ' |');
+  out.push('| garbage collection ms a run (count) | ' + groups.map(([, rs]) => rs.map((r) => r.gc ? `${f(r.gc.ms)} (${r.gc.count})` : '-').join(', ')).join(' | ') + ' |');
+  if (groups.some(([, rs]) => rs.some((r) => r.bench))) {
+    out.push('', '| Fixed work on the identical state (ms) | ' + groups.map(([g]) => g).join(' | ') + ' |', '|---|' + groups.map(() => '---|').join(''));
+    const bm = (rs, fn) => { const v = rs.flatMap((r) => (r.bench ? fn(r.bench) || [] : [])); if (!v.length) return '-'; const m = v.reduce((a, b) => a + b, 0) / v.length; return `${f(m)} (${f(Math.min(...v))}-${f(Math.max(...v))})`; };
+    out.push('| revealAround, one call | ' + groups.map(([, rs]) => bm(rs, (b) => b.revealAround)).join(' | ') + ' |');
+    out.push('| fogRemember, one call (sight cold) | ' + groups.map(([, rs]) => bm(rs, (b) => b.fogRemember)).join(' | ') + ' |');
+    out.push('| liveSight for every side, cold | ' + groups.map(([, rs]) => bm(rs, (b) => b.liveSightCold)).join(' | ') + ' |');
+    out.push('| 200 route searches across the map | ' + groups.map(([, rs]) => bm(rs, (b) => b.findPath.map((x) => x.ms))).join(' | ') + ' |');
+    out.push('| full snapshot per side, build | ' + groups.map(([, rs]) => bm(rs, (b) => [b.full.build.mean])).join(' | ') + ' |');
+    out.push('| full snapshot per side, bytes | ' + groups.map(([, rs]) => bm(rs, (b) => [b.full.bytes.mean])).join(' | ') + ' |');
+  }
+  console.log(out.join('\n'));
+  process.exit(0);
+}
+if (process.argv[2] === '--worst') {   // node fog-r3-perf.js --worst a.json ...: the slowest steps of each run, part by part
+  for (const fl of process.argv.slice(3)) { const r = JSON.parse(fs.readFileSync(fl, 'utf8')); console.log(`\n${path.basename(fl)} (${r.map}, ${r.units} units, gc ${r.gc ? r.gc.ms + ' ms in ' + r.gc.count : '-'})`);
+    for (const w of (r.worst || []).slice(0, 6)) console.log(`  ${w.ms} ms at ${w.t} s (${w.units} units, path queue ${w.pathQueue}, gc ${w.gcMs} ms, outside the parts ${w.unaccounted}): ${w.top.map(([k, v]) => k + ' ' + v).join(', ')}`); }
+  process.exit(0);
+}
 const root = path.resolve(process.argv[2] || '.');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const MAP = arg('map', 'lakes'), MIN = +arg('minutes', 15), SEED = +arg('seed', 41), NS = +arg('sides', 6), OUT = arg('json', null);
@@ -147,7 +177,8 @@ function __memory() {
   return out;
 }; 0`;
 run(STEP);
-const seedRng = (s) => `{ let s = ${s}; Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const seedRng = (s) => `Math = Object.create(Math);   // (headless.js hands every context the host's Math: this world gets its own, so reseeding it touches no other world)
+  { let s = ${s}; Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   if (typeof clockFix !== 'undefined') clockFix = 0;   // (path finding's time budget off the wall clock: the same battle on every run)
 `;
 const newBattle = `${seedRng(SEED)}
