@@ -7198,6 +7198,21 @@ Computers only (ui.js `HUD2` = `FIX_UI`; `?hud=old` brings back the HUD as it wa
     1440p (and 4K at Windows 150%, 2560x1440 CSS) give 120% for both 125% and 150%, 4K at Windows 125% 137% for 150%, native 4K the full
     150%, and a 720-pixel window (1080p at Windows 150%) 100% (see "Phase 2.12" below). Phones and the older HUDs are not touched. (Before Phase 2.8 `--hk` multiplied only the
     caps, so 1080p and 1440p never changed: "Interface scale (finding...)" under Phase 2.7.)
+    - **Effective scale shown (Phase 2.13, owner: "Show the effective interface scale when the requested setting is limited by
+      screen dimensions"):** where `SB_MAX` or `SB_TALL` holds the factor below the setting, the Options button reads
+      "Interface scale: 150% requested · 120% effective" (Auto: "Interface scale: Auto (125% requested · 120% effective)"); otherwise
+      it reads as before ("Interface scale: 150%", "125% (recommended for 4K)", "Auto (100%)"). Percentages are rounded, the label
+      shows both only when the rounded numbers differ (4K at Windows 125%, 150%: "137% effective"). Only the button's text changes:
+      no layout, no factor, no portrait or radar change. It follows the window live: `hudScaleApply` (every resize, a change of the
+      setting) writes it, and a change of device pixel ratio alone is watched with a `(resolution: Ndppx)` media query, re-armed
+      for the new ratio each time (`hudScaleDprWatch`; headless Chromium fires no change event for an emulated DPR change, so the
+      test dispatches it on the game's own query). Phones and HUD3 (`?hud=r3`) have no Interface scale: the button stays hidden.
+      **`hudScaleInfo()`** (ui.js; also `window.hudScaleInfo` and `__ps.hudScaleInfo`; read-only, keep the name and shape for
+      diag.js and the tests): `{ requested: 1.5 | 'auto', requestedK: the factor asked for (Auto resolved: 1 or 1.25), effective:
+      the factor --hk carries (rounded to 0.001 as applied; 1 where HUD4 is off), limitedBy: 'width' | 'height' | null, hud4,
+      css: { w, h }, dpr }`. It and `hudScaleK` read the one calculation, `hudScaleCalc`, so they cannot drift apart. Verified by
+      `tools/sim/hud-scale-label.js` (Windows display scaling, DPR alone and the setting as three variables; factors and card sizes
+      the same as the Phase 2.12 matrix).
 - **Phase 2.4 (2026-12-18; private, local; no simulation, gameplay, balance or battlefield change):**
   - **Infantry:** the owner's 19 illustrated portraits (Red_Horizon_Infantry_19_R4: 6 Allies, 8 Soviets, 5 Rebels) imported with
     `tools/portraits.js`, unaltered (no repaint or tint); masters kept byte for byte in `art/portraits/infantry/` (47 MB), runtime
