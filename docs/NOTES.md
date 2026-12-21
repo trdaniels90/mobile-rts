@@ -3879,6 +3879,30 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
 - Tests: `tools/sim/fog-dynamic.js`, `tools/sim/fog-r2.js` (R2, 30 checks), `tools/sim/fog-r2-ui.js` (browser, host and guest
   pages through the game server), `tools/sim/fog-fairness.js` (case 9: no marks from a fight out of sight),
   `tools/sim/fog-r2-perf.js` (cost apart from drawing), `tools/sim/fog-ai-study.js` (paired computer battles). Evidence is private.
+- **R3 (Phase 2.15, private, `rc/fog`; the "Known limits" above are fixed except where said):**
+  - **Routes on knowledge (`FOG_PLAN`, a `let` so tests can compare):** `G.obsMem[ally]` (a byte per cell: 1 ground blocked, 2 a
+    structure) is the ground as the alliance last saw it, kept in `fogRemember`; `findPath`, `pathField` (with a team), the corner
+    check in `followPath`, `laneOffsetPath` and the AI's approach spots plan on it through `PLAN`/`planOf`/`planFree` (the path
+    cache key carries the alliance). Movement and collision stay on the true ground. A cell found blocked that the plan thought
+    open re-routes the alliance's units whose remaining route crosses it (`planDiscover`, at most once per unit per
+    `PLAN_REROUTE_T` 1.5 s, `u.planRT`); a way found open re-routes nobody. Alternatives weighed in the R3 report (truth,
+    humans only, blind planning, a full rewrite). An older save starts `obsMem` from the ground as it is (once).
+  - **Firing on what the side sees (`FOG_SIGHTED`):** an enemy unit out of the side's live sight is never picked or kept as a
+    target (acquire, engage, defences, garrisons, crewed posts, aircraft); one ordered at sends the units to where it was last seen
+    (`order.seen`, `fogLoseUnit`) to guard there. Shots in flight, splash, Attack Ground and the General's powers stay physical.
+    Units whose reach exceeds their sight (rifle, rocket soldier, destroyer...) now need a spotter: a decision for the owner.
+  - **Bridges per side:** `G.spanMem[ally]`, `spanKnown`/`spanView`/`terrView` (minimap, drawing, health bar, snapshots, the
+    "Bridge destroyed" line and re-routing only for those who know).
+  - **Crater heights:** the drawn ground (`hgtAt(x, y, 'view')`, `G.digView`) changes once seen (`G.digWait`, `digFlush`).
+  - **Online:** an opponent's credits, power, queues, settings and statistics are not sent; the debrief log's opponent columns,
+    events and fallen only once the battle is over (allies and spectators get all); kept co-op marks carry alliance bits and wait
+    per seat on continue and reconnect (`markWait` kept across a resync); ore only on explored ground (before: every cell in the
+    first snapshot and each resync, 0.3 to 2 MB).
+  - **Known limits:** a blind kill (Attack Ground, splash) still promotes the shooter and counts in its statistics (confirmation of
+    a hidden kill: owner's decision); shared random numbers mean hidden events can shift visible ones by a pixel (not knowledge).
+  - Tests: `tools/sim/fog-r3.js` (paired worlds per path, AI production with unseen forces), `tools/sim/fog-r3-oldsave.js` (saves
+    from before the fog and from R2), `fog-r2-ui.js` (now also a real drop and rejoin, LAST SEEN on the name line and its removal),
+    `fog-r3-perf.js`, `fog-r3-render.js`, `fog-ai-study2.js` (prepared, not run), `offline-preview-check.js`.
 
 ## Fog of war over raised ground: no grid lines (2026-11-29, looks only, both modes)
 
