@@ -7752,6 +7752,53 @@ off the network for 8 s) does not give.
 **Tools:** `tools/sim/net-trace.js` (the trace: server room and pages, no game code changed), `tools/sim/server-reconnect.js`,
 `tools/sim/server-rejoin-raw.js` (tools/sim/README.md). server-drop.js is unchanged and still covers the 8 s held drop.
 
+### Phase 2.13: the arrival failures and the R.held to G.hold interval (2026-12-21, tests only, no game or server change)
+
+**The arrival failures were the test reading the unit at the wrong moment.** The Phase 2.12 final run of
+`server-reconnect.js` failed 3 of 120 trials (71, 87, 104), and development runs 4 of 120: every one silent, the move and the
+soldier carried out once, every reconnection check passed, and "the unit went there and stopped (order now move; 47-55 px from
+it)". Until 2.13 that check read the live unit *after* the trial had already given its follow-on order (to a spot about 60 px
+away) and waited 2.5 s. Where the follow-on spot needs a detour (Bridge: the rock just north of one start, a 130 px way round;
+the north edge by another), the unit is still on its new move order about 50 px from the first spot at that moment.
+- Reproduced with no browser and no disconnect (`tools/sim/server-arrival.js`, and the 2.13 investigation's replay of the same
+  trial sequence on the real server with plain clients, 320 trials: no cut, close, silent and the plan's mix): at the arrival
+  check the unit had arrived in 320 of 320 (2-59 px, every one off its move order); read 2.5 s after the follow-on order instead,
+  8 failed with 48-56 px and order move: 2 with no disconnect at all, 1 close, 5 silent. Headless from the frozen server state of such a
+  trial, 20 of 20 the same: arrived 20 px from the spot 1.7 s after the move; the follow-on takes 4.6-4.9 s, so 2.5 s after it
+  the unit is 47-51 px from the first spot on its move order.
+- Why only silent: the 4th move of the same unit in a battle (the 7th and 8th trials) is where the moves have drifted next to the
+  rock, and with `--modes close,silent` those trials are always silent.
+- Not congestion: with friends at the spot the unit stops at the edge of the crowd (world.js `arriveRadius`: 6 + 11 sqrt(n) px,
+  here 19-31 px) and settles; with every unit near the spot removed it stops 2-3 px from it; 20 of 20 arrive within 1.7 s either
+  way. Not test duration: the move had 7.5-8.7 s of simulation (silent more, not less); it needed under 2 s. Not reconnection: no
+  simulation step runs while a seat is missing (G.t equal at the loss and the return), and the failure appears with no cut at all.
+- Changed: `server-reconnect.js` takes the arrival reading before the follow-on order (the criterion is unchanged: within 40 px of
+  the spot the game assigned, or off the move order and within 100 px), and prints where the follow-on has taken the unit as
+  information. `tools/sim/server-arrival.js` is the dedicated movement regression: the same trial sequence on the real server
+  with plain clients, cut none / close / silent, from pinned start seeds that include both detour starts; delivery (each order
+  once, the dead-connection order never) and arrival are checked separately.
+
+**The interval between `R.held` and `G.hold` (`tools/sim/server-hold-window.js`).** After a socket close, server.js `drop()`
+sets `R.held` at once, but `G.hold` is only written by the next tick (up to 33 ms later), and a `'c'` is refused only when
+`G.hold` is set. The test puts an order exactly into that interval (from a `close` listener that runs in the same emit as
+`drop()`, before any tick) through server.js's own message handler. 40 trials a run (the first suite run, which still looked for
+the interval from a setImmediate loop, missed it once: a tick came first and the order was refused by `G.hold`; the rerun 40 of
+40):
+- The other player's order in the interval: received with `G.hold` false, carried out once; the next tick holds, no simulation
+  step until the dropped seat is back (G.t equal), and the order's effect is in the server state the resync sends. It is the same
+  as an order that arrived a moment before the close. 10 of 10.
+- The dropped player's order sent just before its close: arrives ahead of the close on the same connection, carried out once.
+  10 of 10.
+- The dropped player back inside the interval (its new socket open before the next tick: 10 of 10 in the rerun, 9 of 10 in
+  development): its first order is carried out once; when a tick fell in between (1 in development) `G.hold` was on and the
+  order was refused, as in any hold.
+- Nothing is queued, so nothing can run twice: net.js never sends an order again, and the server carries out what it receives
+  at most once. **No defect.**
+- Observation (pending an owner decision, unchanged): `onMessage` does not check that a message came on the seat's current
+  socket. After a takeover (the page rejoined before the server noticed the old connection had gone), an order still in flight on
+  the old socket is carried out once when it arrives (10 of 10). Not a duplicate (net.js sends it once) and the snapshots carry
+  the result, but it can arrive after newer orders from the new socket. Ignoring such orders would lose them instead.
+
 ## Release procedure corrected, version selection tool (Phase 2.13, 2026-12-21, docs and tools only, no game change)
 
 - `docs/release-checklist.md` is now the one private release procedure: identifiers (candidate `rc/2.13`; the final candidate
