@@ -132,7 +132,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   }
   updatePower();
   revealAround();
-  G.mem = {}; G.oreMem = {}; fogRemember();
+  G.mem = {}; G.oreMem = {}; G.memFog = {}; fogRemember();
   if (typeof genWorld === 'function') genWorld();   // (rank.js: General Rank strikes, the prototype's abandoned vehicles)
   return G;
 }
@@ -2657,9 +2657,9 @@ function glimpse(team, x, y, r, dur) {
 }
 function fogRemember() {
   if (G.remote || !G.teams) return;
-  const seed = !G.mem;
-  if (seed) { G.mem = {}; G.oreMem = {}; }
+  if (!G.mem) G.mem = {};
   if (!G.oreMem) G.oreMem = {};
+  if (!G.memFog) G.memFog = {};
   const done = new Set();
   for (const t of G.teams) {
     if (!t || done.has(t.ally) || !G.fog[t.id]) continue;
@@ -2667,16 +2667,27 @@ function fogRemember() {
     const m = G.mem[t.ally] || (G.mem[t.ally] = {}), s = liveSight(t.id), f = G.fog[t.id];
     let om = G.oreMem[t.ally];
     if (!om) { om = G.oreMem[t.ally] = { ore: G.ore.slice(), gem: G.gem.slice() }; }
-    for (let c = 0; c < NCELLS; c++) if (s[c]) { om.ore[c] = G.ore[c]; om.gem[c] = G.gem[c]; }
+    // Ground explored since the last look (G.memFog: the explored ground as it was then; none in an old save) is learnt as it is
+    // now, buildings and ore, whether or not it is in sight: so ground uncovered without eyes on it (a save from before dynamic fog,
+    // a whole-map reveal) shows what stands there. Ground already explored is not learnt again: a building put up there since
+    // stays unknown until it is seen.
+    const pf = G.memFog[t.ally], fresh = pf && pf.length === f.length ? null : new Uint8Array(f.length);
+    let any = false;
+    for (let c = 0; c < NCELLS; c++) {
+      if (f[c] && !(pf && pf.length === f.length ? pf[c] : 0)) { if (fresh) fresh[c] = 1; else pf[c] = 2; any = true; om.ore[c] = G.ore[c]; om.gem[c] = G.gem[c]; }
+      else if (s[c]) { om.ore[c] = G.ore[c]; om.gem[c] = G.gem[c]; }
+    }
+    const nw = fresh || pf, isNew = (c) => fresh ? fresh[c] : pf[c] === 2;
     for (const b of G.entities) {
       if (!b.alive || b.kind !== 'bld' || !hostile(t.id, b.team)) continue;
-      if (seed) { for (let y = b.cy; y < b.cy + b.h && !m[b.id]; y++) for (let x = b.cx; x < b.cx + b.w; x++) if (inMap(x, y) && f[idx(x, y)]) { m[b.id] = fogClone(b); break; } }
+      if (any && !m[b.id] && !camoHidden(b, t.id)) { for (let y = b.cy; y < b.cy + b.h && !m[b.id]; y++) for (let x = b.cx; x < b.cx + b.w; x++) if (inMap(x, y) && isNew(idx(x, y))) { m[b.id] = fogClone(b); break; } }
       if (bldLive(s, b) && !camoHidden(b, t.id)) m[b.id] = fogClone(b);
     }
+    if (fresh) G.memFog[t.ally] = f.slice(); else if (any) for (let c = 0; c < NCELLS; c++) if (nw[c] === 2) nw[c] = 1;
     for (const id in m) {
-      const r = m[id];
+      const r = m[id], b = G.byId.get(+id);
+      if (b && b.alive && r.exposed && camoHidden(b, t.id)) { delete m[id]; continue; }   // (camouflage closed again: hidden wherever it is, as online)
       if (!bldLive(s, r)) continue;
-      const b = G.byId.get(+id);
       if (!b || !b.alive || camoHidden(b, t.id)) delete m[id];   // (gone, or hidden again: found out on looking)
     }
   }

@@ -96,12 +96,16 @@ const NetCore = (() => {
     const clampX = (v) => Math.max(0, Math.min(WORLD - 1, v));
     const seen = (x, y) => Number.isFinite(x) && Number.isFinite(y) && !!live[cellOfPos(clampX(x), clampX(y))];
     const bldSeen = (x) => typeof x.cx === 'number' && bldLive(live, x);
+    // Marks left on the ground (what a death leaves, a weapon's scorch or crater) go out where the ground is uncovered, as before:
+    // each is sent once, so one made out of sight must still reach the copy, which shows it under the dim fog as a single-player
+    // battle does (they are part of the ground, like ore last seen; no unit, shot or sound goes with them).
+    const marked = (x, y) => Number.isFinite(x) && Number.isFinite(y) && !!view[cellOfPos(clampX(x), clampX(y))];
     function shown(x, last) {
       if (P.all || friendly(x.team, P.side)) return true;
       if (x.kind === 'unit' && x.inHouse && x.inHouse.kind === 'bld') return false;   // a crewed post's crew (world.js): never to an opponent
       if (x.kind === 'unit' && camoHidden(x, P.side)) return !!(last && last.exposed);   // a Submarine diving: one last snapshot (exposed: false), then nothing until it surfaces
       if (camoHidden(x, P.side) && !last) return false;   // a camouflaged structure is not mentioned until it gives itself away
-      if (x.kind === 'bld') return bldSeen(x);
+      if (x.kind === 'bld') return bldSeen(x) || !!(last && last.exposed && camoHidden(x, P.side));   // (camouflage closing again: one last snapshot, exposed: false, wherever it is)
       return seen(x.x, x.y);
     }
     const e = {}, r = [], sent = P.sent;
@@ -149,7 +153,7 @@ const NetCore = (() => {
     const near = fx.filter((f) => (f.onlyTeam === undefined || P.all || friendly(f.onlyTeam, P.side)) && (typeof f.x !== 'number' || seen(f.x, f.y) || (f.warnTeam !== undefined && friendly(f.warnTeam, P.side))));
     if (near.length) s.fx = near.map(pack);
     // Sounds and shakes where seen; announcer lines for this player only.
-    const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : v[0] === 'c' ? !P.all && v[4] === P.side : v[0] === 'd' && (v[1] === 'amSpawn' || ((v[1] === 'scorch' || v[1] === 'crater') && !v[2][5])) ? P.all || seen(Math.max(0, Math.min(WORLD - 1, v[2][1])), Math.max(0, Math.min(WORLD - 1, v[2][2]))) : true));   // (and a weapon's scorch or small crater, which age and fade like the rest since Round 3; a crater that dug the ground always goes out: it changed the ground's shape)   // (what a death leaves: only in ground this side has uncovered, so it tells nothing of fights it never saw)   // (no announcer for a spectator or replay)
+    const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : v[0] === 'c' ? !P.all && v[4] === P.side : v[0] === 'd' && (v[1] === 'amSpawn' || ((v[1] === 'scorch' || v[1] === 'crater') && !v[2][5])) ? P.all || marked(v[2][1], v[2][2]) : true));   // (and a weapon's scorch or small crater, which age and fade like the rest since Round 3; a crater that dug the ground always goes out: it changed the ground's shape)   // (what a death leaves: only in ground this side has uncovered, so it tells nothing of fights it never saw)   // (no announcer for a spectator or replay)
     if (mine.length) s.ev = mine.map((v) => (v[0] === 'e' ? (v.length > 3 ? ['e', v[1], v[3], v[4]] : ['e', v[1]]) : v[0] === 'c' ? ['c', v[1], v[2], v[3]] : v));
     // A replay's recorder: how long before this snapshot each event happened, in hundredths of a second (replay.js plays
     // them then; replays without `et` spread each snapshot's sounds instead).

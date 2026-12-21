@@ -3822,7 +3822,11 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
 - **Memory** (world.js `fogRemember`, with the shroud timer every 0.25 s; host only): `G.mem[ally][id]` is a shallow copy of each
   enemy structure taken while it is in live sight (and not camouflaged). A structure put up out of sight is not in it (unknown); one
   destroyed out of sight stays until its ground is in live sight again; `G.oreMem[ally]` keeps ore and gems as last seen. Both are
-  plain data, so saves keep them; a save from before seeds the memory from what stood on its uncovered ground (the old rule).
+  plain data, so saves keep them. Ground uncovered with no one looking (a whole-map reveal, a test scene that fills `G.fog`, a save
+  from before, which has no memory) is learnt once as it is then: `G.memFog[ally]` keeps the explored ground of the last look, and
+  cells new since are read whether or not they are in sight. A structure built later on ground already explored stays unknown. A
+  camouflaged structure that closes again is forgotten wherever it is (online the same: its last snapshot, `exposed: false`, goes
+  out wherever it stands, as a Submarine's does).
 - **One rule everywhere:** `knownTo` (memory, or in sight now) for structures; `sideSees` and `inViewOf` (live sight) for units;
   so the computer (ai.js: its unit awareness moved from `G.fog` to `inViewOf`), online orders (`fairTarget`), Smart Area Attack and
   the snapshots agree. Attack orders on a remembered structure still go while it stands.
@@ -3832,7 +3836,9 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
 - **Online** (netcore `snapshot`): units, shots, effects, sounds and ore go only where the player has live sight. An enemy unit
   leaving it is taken off the player's copy (`r`) and sent whole again when seen; an enemy structure out of sight gets no news (the
   copy is the player's last-known picture) and its removal is sent only once its ground is in sight. `s.sw` carries the player's
-  reconnaissance (G.sweeps) so their copy can dim the fog the same way. The guest's copy itself needs no memory.
+  reconnaissance (G.sweeps) so their copy can dim the fog the same way. The guest's copy itself needs no memory. Marks on the
+  ground (what a death leaves: wrecks, bodies, scorch and craters) are still relayed on uncovered ground, as before: each goes once,
+  so one made out of sight must still reach the copy (it shows under the dim fog, as in single player).
 - **Drawing** (ui.js): `fogCur` holds each cell's drawn darkness and moves to its aim (255 / FOG_DIM / 0) over `FOG_FADE` 0.5 s
   (straight there for a new battle, map view or watching); the shroud picture is the same one-pixel-per-cell canvas, uploaded when
   it changes. `fogGhosts()` draws remembered structures out of sight (also on the radar), `fogOre()` the remembered ore; enemy
@@ -3845,7 +3851,9 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   computer drops a remembered structure from its targets once it is destroyed even out of sight (it filters on `alive`); corpses,
   wrecks and scorch marks out of sight are still drawn under the dim fog.
 - Tests: `tools/sim/fog-dynamic.js` (new), `tools/sim/fog-fairness.js` cases 2-3 and 4 changed with the model (their old text said
-  the opposite rule); screenshots and an MP4 are in the private evidence.
+  the opposite rule); `tools/sim/command-contract.js`'s scene now drops the live-sight cache after placing its units (the world
+  does not run there) and checks its enemy tanks are in sight, not only on uncovered ground. Screenshots and an MP4 are in the
+  private evidence.
 
 ## Fog of war over raised ground: no grid lines (2026-11-29, looks only, both modes)
 

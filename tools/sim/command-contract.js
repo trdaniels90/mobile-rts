@@ -39,10 +39,13 @@ run(`var DRAWS = 0; (() => { let s = 99; Math.random = () => { DRAWS++; s = (s +
   var seenH = hs.slice(0, 2), hidH = hs.filter((h) => !G.fog[0][cellOfPos(h.x, h.y)]);
   S.houseFoe = seenH[0]; S.houseFoe.team = 1; S.houseFoe.n = 1; S.houseFree = seenH[1]; S.houseHid = hidH[0];
   var id = (e) => ({ $e: e.id });
+  // Dynamic fog (2026-12-21): an enemy unit is a fair target only while in the side's live sight (world.js liveSight, cached for
+  // LIVE_SIGHT_T of game time). The world does not run here, so the cache is dropped once the scene is placed, as a tick would.
+  liveSightOf = { G: null, t: -1, m: {} };
   0`);
-const info = run(`JSON.stringify({ seen: S.foeSeen.map((u) => G.fog[0][cellOfPos(u.x, u.y)]), hid: G.fog[0][cellOfPos(S.foeHid.x, S.foeHid.y)], camo: [knownTo(0, S.camo), camoHidden(S.camo, 0)], houses: [!!S.houseFoe, !!S.houseFree, !!S.houseHid], cmds: NetCore.COMMANDS.length, WORLD, MAP, CELL })`);
+const info = run(`JSON.stringify({ seen: S.foeSeen.map((u) => G.fog[0][cellOfPos(u.x, u.y)] && inViewOf(0)(u)), hid: G.fog[0][cellOfPos(S.foeHid.x, S.foeHid.y)] || inViewOf(0)(S.foeHid), camo: [knownTo(0, S.camo), camoHidden(S.camo, 0)], houses: [!!S.houseFoe, !!S.houseFree, !!S.houseHid], cmds: NetCore.COMMANDS.length, WORLD, MAP, CELL })`);
 const I = JSON.parse(info);
-ok(I.seen.every(Boolean) && !I.hid && I.camo[0] && I.camo[1] && I.houses.every(Boolean), `the scene: side 0 with tanks, infantry, an Engineer, an APC, an MCV, a depot; an ally (side 2) with a tank and a tunnel; enemy tanks on uncovered ground, one on covered ground, a camouflaged enemy pillbox on uncovered ground, houses seen (one enemy-held) and unseen`);
+ok(I.seen.every(Boolean) && !I.hid && I.camo[0] && I.camo[1] && I.houses.every(Boolean), `the scene: side 0 with tanks, infantry, an Engineer, an APC, an MCV, a depot; an ally (side 2) with a tank and a tunnel; enemy tanks on uncovered ground and in its sight (dynamic fog), one on covered ground, a camouflaged enemy pillbox on uncovered ground, houses seen (one enemy-held) and unseen`);
 // Wire values (as a client would send them), by name.
 const W = (s) => run(`JSON.stringify(${s})`);
 const ref = JSON.parse(W(`{ tanks: S.tanks.map(id), t0: id(S.tanks[0]), t1: id(S.tanks[1]), inf: S.inf.map(id), eng: id(S.eng), apc: id(S.apc), mcv: id(S.mcv), hurt: id(S.hurt), dead: id(S.dead), depot: id(S.depot), cy: id(cy[0]),

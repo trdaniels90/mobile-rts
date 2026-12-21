@@ -63,8 +63,26 @@ const J = (run, s) => JSON.parse(run(`JSON.stringify(${s})`));
   // Saves keep the memory
   const sv = run(`(() => { const s = SaveGame.freeze(G); const g = SaveGame.revive(JSON.parse(JSON.stringify(s)), MAP); const m = g.mem[g.teams[0].ally]; return JSON.stringify({ n: Object.keys(m).length, ghost: Object.values(m).every((x) => x.ghost && x.kind === 'bld'), ore: !!(g.oreMem && g.oreMem[g.teams[0].ally] && g.oreMem[g.teams[0].ally].ore.length === G.ore.length) }); })()`);
   const o = JSON.parse(sv); ok(o.n > 0 && o.ghost && o.ore, `a save keeps the remembered structures and ore ${sv}`);
-  const old = run(`(() => { const s = SaveGame.freeze(G); const j = JSON.parse(JSON.stringify(s)); const g = SaveGame.revive(j, MAP); delete g.mem; delete g.oreMem; G = g; G.byId = new Map(G.entities.map((e) => [e.id, e])); refresh(); return JSON.stringify({ n: G.mem ? Object.keys(G.mem[G.teams[0].ally] || {}).length : -1, nbExpl: nbAt.cs.every((c) => G.fog[0][c] === 1), nbAlive: !!(G.byId.get(nb.id) && G.byId.get(nb.id).alive) }); })()`);
+  const old = run(`(() => { const s = SaveGame.freeze(G); const j = JSON.parse(JSON.stringify(s)); const g = SaveGame.revive(j, MAP); delete g.mem; delete g.oreMem; delete g.memFog; G = g; G.byId = new Map(G.entities.map((e) => [e.id, e])); refresh(); return JSON.stringify({ n: G.mem ? Object.keys(G.mem[G.teams[0].ally] || {}).length : -1, nbExpl: nbAt.cs.every((c) => G.fog[0][c] === 1), nbAlive: !!(G.byId.get(nb.id) && G.byId.get(nb.id).alive) }); })()`);
   ok(JSON.parse(old).n > 0, `a save from before (no memory): what stood on uncovered ground is remembered on loading ${old}`);
+}
+
+// 1b. Ground uncovered without eyes on it (a whole-map reveal, a test scene, an old save's explored ground): what stands there is
+// learnt once, as it is then; a structure built there afterwards is not. Camouflage closing again is forgotten wherever it is.
+{
+  const run = load();
+  run(`newWorld('allies', 'normal', 9); G.me = 0; for (const t of G.teams) { t.isAI = false; t.auto = false; }
+    var refresh = () => { liveSightOf = { G: null, t: -1, m: {} }; revealAround(); fogRemember(); };
+    var cy1 = buildingsOf(1).find((b) => b.type === 'cy'); refresh(); var before = knownTo(0, cy1);
+    G.fog[0].fill(1); refresh(); var after = knownTo(0, cy1) && !sideSees(0, G.entities.find((e) => e.kind === 'unit' && e.team === 1));
+    var spot = null; for (let r = 4; r < 14 && !spot; r++) for (let j = -r; j <= r && !spot; j++) for (let i = -r; i <= r && !spot; i++) if (canPlace(G.teams[1], 'power', cy1.cx + i, cy1.cy + j, 1) && !liveSight(0)[idx(cy1.cx + i, cy1.cy + j)]) spot = [cy1.cx + i, cy1.cy + j];
+    var nb = spot ? addBuilding('power', G.teams[1], spot[0], spot[1]) : null; if (nb) nb.buildT = 1; refresh(); 0`);
+  ok(run(`!before && after`), 'a whole-map reveal (explored ground with no one looking): the enemy base on it is learnt, its units are not shown');
+  ok(run(`!!nb && !knownTo(0, nb)`), 'a structure built afterwards on that already-explored ground stays unknown');
+  run(`var pb = null; for (let r = 3; r < 16 && !pb; r++) for (let j = -r; j <= r && !pb; j++) for (let i = -r; i <= r && !pb; i++) if (canPlace(G.teams[1], 'pillbox', cy1.cx + i, cy1.cy + j, 1)) { pb = addBuilding('pillbox', G.teams[1], cy1.cx + i, cy1.cy + j); pb.buildT = 1; }
+    var sc = addUnit('rifle', G.teams[0], pb.x, pb.y + CELL * 2); pb.exposed = true; pb.revealT = G.t + 99; refresh(); var seenOpen = !!G.mem[G.teams[0].ally][pb.id] && !camoHidden(pb, 0);
+    sc.alive = false; G.entities = G.entities.filter((e) => e.alive); G.byId.delete(sc.id); pb.exposed = false; pb.revealT = -99; refresh(); 0`);
+  ok(run(`seenOpen && camoHidden(pb, 0) && !G.mem[G.teams[0].ally][pb.id] && !knownTo(0, pb)`), `a camouflaged structure seen given away, then hidden again out of sight: forgotten (${J(run, '[seenOpen, camoHidden(pb, 0), !!G.mem[G.teams[0].ally][pb.id]]')})`);
 }
 
 // 2. Online: what the host sends a guest (netcore snapshot), side 0 as the guest.

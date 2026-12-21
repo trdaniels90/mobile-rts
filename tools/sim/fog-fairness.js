@@ -12,7 +12,9 @@
 const [root] = process.argv.slice(2); const world = require(root + '/tools/sim/lib/harness.js').make(root);
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'BAD  ') + m); if (!c) fails++; };
 const J = (run, s) => JSON.parse(run(`JSON.stringify((() => { ${s} })())`));
-const LIB = `var shroud = () => { for (const f of G.fog) f.fill(0); step(0.1); };
+// (shroud: every side back to knowing nothing. Dynamic fog keeps what a side has seen of enemy structures apart from the uncovered
+// ground (world.js G.mem, G.memFog), so that is cleared with it: an earlier scene's whole-map reveal must not be remembered here.)
+const LIB = `var shroud = () => { for (const f of G.fog) f.fill(0); G.mem = {}; G.memFog = {}; step(0.1); };
   var snap = (side) => { let got = null; NetCore.snapshots([NetCore.peer(side, true)], (P, s) => { got = s; }); return got || { e: {} }; };
   var inSnap = (side, e) => Object.prototype.hasOwnProperty.call(snap(side).e || {}, e.id);
   var views = (e) => ({ fog: !!G.fog[0][cellOfPos(e.x, e.y)], sees: sideSees(0, e), fair: NetCore.fairTarget(0, e), saa: saaEligible(0, e), snap: inSnap(0, e) });
