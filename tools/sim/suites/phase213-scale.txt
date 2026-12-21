@@ -1,0 +1,5 @@
+# Phase 2.13, section 3: Interface scale transparency (the Options label and hudScaleInfo) and the PC HUD tests around it.
+# Format: name | timeout in seconds | command. $R is the repository; $O (--var O=<dir>) where the matrix and screenshots go.
+hud-scale-label    | 3000 | node tools/sim/hud-scale-label.js $R $O/hud-scale-label --port 18721
+pc-hud-audit       | 1500 | node tools/sim/pc-hud-audit.js $R
+pc-sidebar         | 1500 | TEST_PORT=18722 node tools/sim/pc-sidebar.js $R

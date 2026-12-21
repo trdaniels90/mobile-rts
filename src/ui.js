@@ -4394,27 +4394,61 @@ function draw() {
     const dpr = window.devicePixelRatio || 1, devH = Math.max(screen.height, screen.width * 9 / 16) * dpr;
     return devH >= 2000 && dpr < 1.2 ? 1.25 : 1;
   }
-  function hudScaleK() {
+  // The one calculation (hudScaleK and hudScaleInfo both read it, so the factor drawn and the factor reported cannot drift apart):
+  // k the factor asked for (Auto resolved), out the factor used before rounding, by which limit it was held ('width': SB_MAX,
+  // 'height': SB_TALL; null where it was not held).
+  function hudScaleCalc() {
     const k = hudScale === 'auto' ? hudScaleAuto() : +hudScale / 100 || 1;
-    if (k <= 1) return k;
+    if (k <= 1) return { k, out: k, by: null };
     const sbw = Math.min(420, Math.max(262, 0.28 * innerHeight));   // (the sidebar at 100%: style.css --sbw before --hk)
     const hu = Math.min(1.4, Math.max(0.86, 0.000926 * innerHeight));   // (the HUD unit at 100%: style.css --hu before --hk)
     const rel = Math.max(sbw / (0.28 * innerHeight), hu / (0.000926 * innerHeight));   // (the HUD's size against the window's height, 1 between the clamps)
-    return Math.max(1, Math.min(k, SB_MAX * innerWidth / sbw, SB_TALL / rel));
+    const wLim = SB_MAX * innerWidth / sbw, hLim = SB_TALL / rel, out = Math.max(1, Math.min(k, wLim, hLim));
+    return { k, out, by: out < k ? (wLim <= hLim ? 'width' : 'height') : null };
   }
+  function hudScaleK() { return hudScaleCalc().out; }
+  // hudScaleInfo() (Phase 2.13, read-only; also window.hudScaleInfo and __ps.hudScaleInfo, for diag.js and the tests; keep the name
+  // and shape): { requested: the setting as a fraction (1.5) or 'auto', requestedK: the factor asked for (Auto resolved: 1 or 1.25),
+  // effective: the factor --hk carries (rounded to 0.001 as applied; 1 where HUD4 is off), limitedBy: 'width' (the 22% width rule),
+  // 'height' (the three-row rule) or null, hud4, css: { w, h } the window in CSS pixels, dpr: devicePixelRatio }.
+  function hudScaleInfo() {
+    const c = hudScaleCalc();
+    return { requested: hudScale === 'auto' ? 'auto' : (+hudScale / 100 || 1), requestedK: c.k, effective: HUD4 ? Math.round(c.out * 1000) / 1000 : 1,
+      limitedBy: HUD4 ? c.by : null, hud4: HUD4, css: { w: innerWidth, h: innerHeight }, dpr: window.devicePixelRatio || 1 };
+  }
+  window.hudScaleInfo = hudScaleInfo;
   function hudScaleApply() {
     if (!HUD4) return;
     const k = Math.round(hudScaleK() * 1000) / 1000;
     if (document.documentElement.style.getPropertyValue('--hk') !== String(k)) document.documentElement.style.setProperty('--hk', String(k));
+    const btn = document.getElementById('hudScaleBtn'); if (btn) { btn.textContent = hudScaleLabel(); btn.title = hudScaleTitle(); }   // (the effective size follows the window: Options open while it is resized)
     try { layout(); } catch (_) {}
   }
+  // The Options label. Where the screen holds the factor below the setting (Phase 2.13, owner), both are shown, short enough for
+  // the button's one line: "Interface scale: 150% · 120% effective" (Auto: "Auto 125% · 120% effective"); the button's tooltip
+  // says it in full ("150% requested, 120% effective: ..."). Otherwise as before. (hudScaleTitle: the tooltip, '' when not held.)
   function hudScaleLabel() {
-    const k = hudScale === 'auto' ? 'Auto (' + Math.round(hudScaleAuto() * 100) + '%)' : hudScale + '%';
+    const i = hudScaleInfo(), req = Math.round(i.requestedK * 100), eff = Math.round(i.effective * 100);
+    if (i.hud4 && eff !== req) return 'Interface scale: ' + (hudScale === 'auto' ? 'Auto ' : '') + req + '% · ' + eff + '% effective';
+    const k = hudScale === 'auto' ? 'Auto (' + req + '%)' : hudScale + '%';
     return 'Interface scale: ' + k + (hudScale === '125' ? ' (recommended for 4K)' : '');
+  }
+  function hudScaleTitle() {
+    const i = hudScaleInfo(), req = Math.round(i.requestedK * 100), eff = Math.round(i.effective * 100);
+    if (!i.hud4 || eff === req) return '';
+    return req + '% requested, ' + eff + '% effective: limited by this window\'s ' + (i.limitedBy === 'width' ? 'width' : 'height');
+  }
+  // A change of device pixel ratio alone (a window moved to a screen with other scaling, browser zoom) may come without a resize:
+  // Auto reads it, so the factor and the label are made again; the query is set afresh for the new ratio each time.
+  function hudScaleDprWatch() {
+    if (!window.matchMedia) return;
+    const mq = matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)');
+    const on = () => { if (mq.removeEventListener) mq.removeEventListener('change', on); hudScaleApply(); hudScaleDprWatch(); };
+    if (mq.addEventListener) mq.addEventListener('change', on);
   }
   function hud2Init() {
     document.body.classList.add('hud2');
-    if (HUD4) { document.body.classList.add('hud4'); hudScaleApply(); addEventListener('resize', hudScaleApply); }   // (a window moved to a screen with other scaling)
+    if (HUD4) { document.body.classList.add('hud4'); hudScaleApply(); addEventListener('resize', hudScaleApply); hudScaleDprWatch(); }   // (a window moved to a screen with other scaling)
     const head = document.createElement('div'); head.className = 'sb-head';
     if (HUD4) { const emb = document.createElement('div'); emb.className = 'sh-emb'; emb.setAttribute('aria-hidden', 'true'); head.append(emb); }   // (the faction's insignia: style.css draws it)
     const cred = document.createElement('div'); cred.className = 'sh-cred';
@@ -4692,7 +4726,7 @@ function draw() {
     $('aftermathBtn').textContent = 'Battlefield effects: ' + amLevel[0].toUpperCase() + amLevel.slice(1);
     $('saaLinesBtn').textContent = 'Assignment lines: ' + (saaLines ? 'on' : 'off'); $('saaLinesBtn').setAttribute('aria-pressed', String(saaLines));
     $('mouseBtn').textContent = 'Mouse: ' + (modernMouse() ? 'modern (right click orders)' : 'legacy (left click orders)'); $('mouseBtn').setAttribute('aria-pressed', String(modernMouse()));
-    $('hudScaleBtn').hidden = $('hudScaleStatus').hidden = !HUD4; $('hudScaleBtn').textContent = hudScaleLabel();
+    $('hudScaleBtn').hidden = $('hudScaleStatus').hidden = !HUD4; $('hudScaleBtn').textContent = hudScaleLabel(); $('hudScaleBtn').title = hudScaleTitle();
     $('edgeBtn').textContent = 'Edge scroll: ' + (edgeOn ? 'on' : 'off'); $('edgeBtn').setAttribute('aria-pressed', String(edgeOn));
     for (const b of setupEl.querySelectorAll('[data-faction]')) b.setAttribute('aria-pressed', String(b.dataset.faction === faction));
     for (const b of setupEl.querySelectorAll('[data-diff]')) b.setAttribute('aria-pressed', String(b.dataset.diff === diffKey));
@@ -5403,7 +5437,7 @@ function draw() {
   };
   // diag.js stress test: AI against AI on a map, a fixed seed, the menu closed.
   const diagStart = (map, seed, sides) => { Net.leave(); if (mission) Report.quit(); mapId = map; startGame(seed, sides || [{ faction: 'allies', ally: 0, ai: true, diff: 'normal' }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }], true); G.seen = new Uint8Array(NCELLS).fill(1); Sound.newMatch(); hideMenu(); };
-  window.__ps = { portraits: Portraits, set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, get dpr() { return DPR; }, holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0; if (typeof GLR === 'object' && GLR) { if (on) { resLite = GLR.lite; GLR.lite = false; GLR.held = true; } else { GLR.held = false; GLR.lite = resLite; } } if (on) { resPrev = dprStep; resHeld = true; if (dprStep !== 0) { dprStep = 0; layout(); } } else { resHeld = false; if (dprStep !== resPrev) { dprStep = resPrev; layout(); } } }, get resHeld() { return resHeld; }, get field() { return { W, H }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices(), hudCost, radarNow: () => { radarT = 0; drawRadar(0); }, get hudScale() { return hudScale; }, setHudScale: (v) => { hudScale = v; hudScaleApply(); } };   // (setHudScale: diag.js DiagHud, this session only)
+  window.__ps = { portraits: Portraits, set mapId(v) { mapId = v; }, get areaSaid() { return areaSaid; }, gestureType: () => (gesture ? gesture.type : null), aimArmed: () => aimArmed(), get mouseScheme() { return mouseScheme; }, get radarAim() { return radarAim; }, forceRes: (k) => { dprStep = k; layout(); }, radarBox: () => radarBox(), radarBS: () => radarBS(), radarPt: (x, y) => radarPt(x, y, radar.width, radar.height), w2s: (x, y) => { const [X, Y] = toView(x, y); return { x: (X - cam.x) * cam.z, y: (Y - cam.y) * cam.z }; }, get dpr() { return DPR; }, holdRes: (on) => { on = !!on; if (on === resHeld) return; autoT0 = 0; if (typeof GLR === 'object' && GLR) { if (on) { resLite = GLR.lite; GLR.lite = false; GLR.held = true; } else { GLR.held = false; GLR.lite = resLite; } } if (on) { resPrev = dprStep; resHeld = true; if (dprStep !== 0) { dprStep = 0; layout(); } } else { resHeld = false; if (dprStep !== resPrev) { dprStep = resPrev; layout(); } } }, get resHeld() { return resHeld; }, get field() { return { W, H }; }, zoom: { oldMin: () => zMinOld(), min: () => zMin(), start: () => wideStart(), wide: () => wideOn(), get pref() { return wideView; } }, centerOn: (x, y) => centerOn(x, y), setTab: (t) => setTab(t), stripTypes: (t, s) => stripTypes(t, s), get tab() { return tab; }, diagStart, autosave, continueMission, get mission() { return mission; }, get G() { return G; }, update, cam, startGame, resolveTap, get panPref() { return panPref; }, get edgeOn() { return edgeOn; }, edgeDir, gameRect, edgePtr, pix: PIX, cursorName: () => Object.keys(cursorCss).find((k) => cursorCss[k] === canvas.style.cursor) || '', bldBox, fieldRect, get fixMode() { return fixMode; }, viewSide, startProduction, placeStructure, aiFindSpot, canPlace, commandMove, commandHunt, commandGuard, commandStop, tap, layout, syncMenu: () => syncMenuChoices(), hudCost, radarNow: () => { radarT = 0; drawRadar(0); }, get hudScale() { return hudScale; }, hudScaleInfo, setHudScale: (v) => { hudScale = v; hudScaleApply(); } };   // (setHudScale: diag.js DiagHud, this session only)
 
   // Version on the menu, and the What's New page with every release.
   // The menu names the latest update, and What's New stands out until this version's notes have
