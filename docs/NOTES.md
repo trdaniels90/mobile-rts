@@ -7625,10 +7625,15 @@ artifact for listening first. New file `src/alerts.js` (in `index.html` and `sw.
   from the game's own connection (`?server=ws://localhost:<port>`), with nothing arriving at the stand-in. no-public.js now also
   blocks playredhorizon.com and trdaniels90.github.io (fatal); nothing else in it changed.
 - **Second layer (`tools/sim/netjail.py`, run-suite.js `--netjail`, default `auto`):** Python, its own process, and the kernel, so it
-  shares nothing with no-public.js. `ns`: the suite runs in its own network namespace with only a loopback (`unshare(CLONE_NEWNET)`,
-  as root here; elsewhere inside a user namespace); nothing can leave the machine, the sandbox's egress proxy (a loopback port of the
-  parent namespace) included, and DNS fails. Before every suite the jail confirms it (only `lo`, a TCP connect to 192.0.2.1 fails
-  with ENETUNREACH, `netjail-probe.invalid` unresolved, loopback works) or exits 3 without running anything. In both `ns` and `env`
+  shares nothing with no-public.js. `ns`: the suite runs in its own network namespace (`unshare(CLONE_NEWNET)`, as root here;
+  elsewhere inside a user namespace); nothing can leave the machine, the sandbox's egress proxy (a loopback port of the parent
+  namespace) included, and DNS fails. Besides `lo` the namespace holds one veth pair with BOTH ends inside it (`rhjail0`
+  10.213.13.1/32 with the default route into it, `rhjail0p` with nothing; iptables REJECT on rhjail0 so packets fail at once):
+  with only a loopback, or without a default route, Chromium's WebRTC gathered no ICE candidates at all and `pvp.js` timed out
+  (measured, 2026-12-21); with the pair, pvp passes. Before every suite the jail confirms the isolation (interfaces only
+  lo/rhjail0/rhjail0p, no route except into rhjail0, ip_forward 0, a TCP connect to 198.51.100.1 does not connect,
+  `netjail-probe.invalid` unresolved, loopback works) or exits 3 without running anything. (The controlled address is RFC 5737
+  TEST-NET-2: this sandbox itself uses TEST-NET-1 192.0.2.0/24 for its gateway and TEST-NET-3 203.0.113.0/24 for its DNS server.) In both `ns` and `env`
   every proxy variable is pointed at a refusing proxy the jail runs (403, logged per request: `<suite>.netjail.jsonl`). Works here
   with Chromium and the in-process game server; a side effect: each suite has its own loopback, so fixed test ports never clash.
 - **Coverage and limits:** layer 1 covers Node and Playwright browsers for the listed hosts only, in-process (a program that does not
@@ -7638,8 +7643,9 @@ artifact for listening first. New file `src/alerts.js` (in `index.html` and `sw.
   honour proxy variables (Chromium on Linux, curl, Python, npm): Node ignores them, so there it is layer 1 alone for Node. A script
   run by hand outside run-suite gets layer 2 only as `python3 tools/sim/netjail.py -- node ...`. Under `NO_PUBLIC_CACHE` the browser
   uses no-public.js's own refusing proxy, ahead of the jail's (the namespace still holds). Verified by `suites/phase213-safety.txt`
-  (`netjail-selftest.js`: loopback works; Node: 192.0.2.1 ENETUNREACH, `.invalid` unresolved; Chromium's requests refused by the
-  jail's proxy and logged; a Chromium with no proxy at all gets ERR_INTERNET_DISCONNECTED; checks a mode cannot cover print `n/c`).
+  (`netjail-selftest.js`: loopback works; interfaces and routes; Node: 198.51.100.1 ENETUNREACH, `.invalid` unresolved; Chromium's
+  requests refused by the jail's proxy and logged; a Chromium with no proxy at all gets ERR_ADDRESS_UNREACHABLE; two pages still
+  connect over WebRTC; checks a mode cannot cover print `n/c`).
 
 ## Release artifacts, warm-cache evidence, deployment order (Phase 2.12, 2026-12-20, tools and packaging; one text fix)
 
