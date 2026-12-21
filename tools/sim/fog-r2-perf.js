@@ -43,7 +43,7 @@ const r = JSON.parse(run(`(() => {
       if (W) for (let c = 0; c < NCELLS; c++) if (W.w[c]) wallCells++;
       if (O) for (let c = 0; c < NCELLS; c++) if (O.ore[c]) { oreCells++; if (O.ore[c] !== G.ore[c]) oreStale++; }
       out.memory[a] = { structures: recs.filter((x) => x.kind === 'bld').length, houses: recs.filter((x) => x.kind === 'house').length, gone: recs.filter((x) => !G.byId.get(x.id) || !G.byId.get(x.id).alive).length,
-        wallCells, oreCells, oreStale, bytes: JSON.stringify(recs, (k, v) => (k === 'def' ? undefined : v)).length };
+        wallCells, oreCells, oreStale, bytes: (() => { try { return JSON.stringify(recs, (k, v) => (k === 'def' ? undefined : v)).length; } catch (e) { return 'not plain data: ' + String(e.message).slice(0, 40); } })() };   // (R1's shallow copies held live entities)
     }
     out.marksWaiting = (G.markWait || []).length;
   }
