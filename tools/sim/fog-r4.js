@@ -235,6 +235,23 @@ console.log('== 6 camouflage: the 12 s after a concealed Pillbox is destroyed ==
 }
 var CAMO;
 
+console.log('== 7 the placing preview judges by what the side knows ==');
+{
+  const run = load(53);
+  run(`var spot = null; for (let r = 4; r < 9 && !spot; r++) for (let j = -r; j <= r && !spot; j++) for (let i = -r; i <= r; i++) { const x = cy0.cx + i, y = cy0.cy + j; if ((Math.abs(i) === r || Math.abs(j) === r) && canPlace(G.teams[0], 'power', x, y, 0) && !liveSight(0)[idx(x, y)] && !liveSight(0)[idx(x + 1, y + 1)]) { spot = [x, y]; break; } }
+    var res = { spot: !!spot };
+    if (spot) {
+      var foe = mk('rifle', 1, (spot[0] + 1) * CELL, (spot[1] + 1) * CELL); foe.order.hold = true; refresh();
+      res.hidden = !liveSight(0)[cellOfPos(foe.x, foe.y)];
+      res.preview = canPlace(G.teams[0], 'power', spot[0], spot[1], 0, true); res.truth = canPlace(G.teams[0], 'power', spot[0], spot[1], 0);
+      G.teams[0].queues.structure = { type: 'power', ready: true, prog: 1, spent: 0 }; res.placed = placeStructure(G.teams[0], 'power', spot[0], spot[1]);
+      var eye = mk('rifle', 0, foe.x + CELL * 2, foe.y); refresh(); res.seenPreview = canPlace(G.teams[0], 'power', spot[0], spot[1], 0, true);
+    } 0`);
+  const r = J(run, 'res');
+  ok(r.spot && r.hidden && r.preview === true && r.truth === false && r.placed === false, `an enemy soldier out of sight inside the build zone: the preview does not turn red (${r.preview}; the true check ${r.truth}), and placing there fails (${r.placed}: 'Cannot build there')`);
+  ok(r.seenPreview === false, `positive control: once in sight it turns the preview red (${r.seenPreview})`);
+}
+
 if (JOUT) fs.writeFileSync(JOUT, JSON.stringify({ routes: RESULTS, camo: CAMO }, null, 1));
 console.log('results: ' + JSON.stringify(RESULTS.map((r) => [r.name, r.sawT, r.firstDiffT, r.B, r.C])));
 console.log(fails ? `FAIL (${fails})` : 'PASS');

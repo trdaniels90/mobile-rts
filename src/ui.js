@@ -1841,7 +1841,7 @@ function draw() {
     if (!p || p.cx === undefined) return;
     const d = BUILD_DEFS[p.type];
     const team = G.teams[G.me];
-    p.ok = canPlace(team, p.type, p.cx, p.cy, 0);
+    p.ok = canPlace(team, p.type, p.cx, p.cy, 0, true);   // (R4: by what the side knows)
     drawVar = team.variant | 0;
     const hx = (p.cx + d.w / 2) * CELL, hy = (p.cy + d.h / 2) * CELL;   // (on the raised ground, as the structure will stand: look.js)
     onHill(v, hx, hy, () => drawPlacing(v, p, d, team));
@@ -2679,7 +2679,7 @@ function draw() {
     const d = BUILD_DEFS[G.place.type];
     G.place.cx = Math.round(w.x / CELL - d.w / 2);
     G.place.cy = Math.round(w.y / CELL - d.h / 2);
-    G.place.ok = canPlace(G.teams[G.me], G.place.type, G.place.cx, G.place.cy, 0);
+    G.place.ok = canPlace(G.teams[G.me], G.place.type, G.place.cx, G.place.cy, 0, true);   // (R4: by what the side knows)
     // Structures stand only on level ground (world.js levelSite): say so when the slope is what refuses this spot.
     ui.placeText.textContent = !G.place.ok && !d.water && !levelSite(G.place.cx, G.place.cy, d.w, d.h) ? 'The ground is not level here: structures need flat ground (high or low)' : placeHint(d);
     refreshPlaceBtn();
@@ -2720,7 +2720,7 @@ function draw() {
       return;
     }
     if (!p || p.cx === undefined) return;
-    if (placeStructure(G.teams[G.me], p.type, p.cx, p.cy)) endPlace();
+    if (placeStructure(G.teams[G.me], p.type, p.cx, p.cy)) endPlace(); else if (canPlace(G.teams[G.me], p.type, p.cx, p.cy, 0, true)) { say(G.me, 'Cannot build there'); p.ok = false; refreshPlaceBtn(); }   // (R4: something it did not know of stands there)
     else eva('Cannot deploy here');
   }
   function placeTap(w) {

@@ -2341,7 +2341,7 @@ function aiPincerStart(team, units, target, strike, n = 2) {
       const a = base + side * 1.2, d = CELL * 13;
       const cx = Math.max(3, Math.min(MAP - 4, Math.floor((target.x + Math.cos(a) * d) / CELL)));
       const cy = Math.max(3, Math.min(MAP - 4, Math.floor((target.y + Math.sin(a) * d) / CELL)));
-      const c = nearestFreeCell(idx(cx, cy), 6);
+      const c = withPlan(team.id, () => nearestFreeCell(idx(cx, cy), 6));   // (R4: on the ground the side knows)
       if (c < 0) return false;
       spots.push({ x: (cellX(c) + 0.5) * CELL, y: (cellY(c) + 0.5) * CELL });
     }
@@ -2395,7 +2395,7 @@ function aiApproachSpots(team, from, target, count) {
     const a = (i + (r() - 0.5) * 0.8) * Math.PI / 6, d = CELL * (13 + r() * 4);
     const cx = Math.max(3, Math.min(MAP - 4, Math.floor((target.x + Math.cos(a) * d) / CELL)));
     const cyy = Math.max(3, Math.min(MAP - 4, Math.floor((target.y + Math.sin(a) * d) / CELL)));
-    const c = nearestFreeCell(idx(cx, cyy), 6);
+    const c = withPlan(team.id, () => nearestFreeCell(idx(cx, cyy), 6));   // (R4: the candidate on the ground the side knows)
     if (c < 0) continue;
     const spot = { x: (cellX(c) + 0.5) * CELL, y: (cellY(c) + 0.5) * CELL };
     if (guns.some((b) => Math.hypot(b.x - spot.x, b.y - spot.y) < CELL * 11)) continue;   // out of range of their guns

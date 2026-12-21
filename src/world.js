@@ -7392,21 +7392,27 @@ function levelSite(cx, cy, w, h) {
 }
 // How far (in cells) from one of its own structures a side may place a new one; Outposts reach further.
 const BUILD_RANGE = 6;
-function canPlace(team, type, cx, cy, gap) {
+function canPlace(team, type, cx, cy, gap, known) {   // (known, R4: the placing preview: only what the side knows stands in the way)
   const d = BUILD_DEFS[type];
+  // (R4) The preview judges by what the side knows: an enemy structure it does not know of, an enemy wall it has not seen and an
+  // enemy unit out of its sight do not turn the footprint red (the build zone reaches past what the structures see). The real
+  // check is made when the structure goes down (placeStructure: 'Cannot build there').
+  const kn = known && G.mem && FOG_SIGHTED && !G.remote;
+  const bldAt = (c) => { if (!G.bld[c]) return false; if (!kn) return true; const b = G.byId.get(G.bld[c]); return !b || !hostile(b.team, team.id) || knownTo(team.id, b); };
+  const wallAt = (c) => { if (!G.wall[c]) return false; if (!kn || !G.wallTeam || alliedSides(G.wallTeam[c], team.id)) return true; const W = G.wallMem && G.wallMem[team.ally]; return !!(W ? W.w[c] : G.fog[team.id][c]); };
   if (cx < 1 || cy < 1 || cx + d.w > MAP - 1 || cy + d.h + (d.exit ? 1 : 0) > MAP - 1) return false;
   if (d.water) {   // a Naval Yard or Submarine Pen: every cell open water, with open water beside it for its ships
     for (let y = cy; y < cy + d.h; y++) for (let x = cx; x < cx + d.w; x++) { const c = idx(x, y); if (G.terr[c] !== 4 || !navFree(c) || G.resv[c] || G.wall[c]) return false; }   // (open water: not a bridge deck)
     if (navExit({ cx, cy, w: d.w, h: d.h }) < 0) return false;
   } else for (let y = cy; y < cy + d.h; y++) for (let x = cx; x < cx + d.w; x++) {
     const c = idx(x, y);
-    if (G.block[c] || G.bld[c] || G.ore[c] > 0 || G.resv[c] || G.wall[c] || G.terr[c] === 5) return false;   // (not on a bridge deck or a ford: a Mobile Outpost unpacked onto one, blocking the crossing)
+    if (G.block[c] || bldAt(c) || G.ore[c] > 0 || G.resv[c] || wallAt(c) || G.terr[c] === 5) return false;   // (not on a bridge deck or a ford: a Mobile Outpost unpacked onto one, blocking the crossing)
   }
-  if (d.exit) { const c = idx(cx + Math.floor(d.w / 2), cy + d.h); if (G.block[c] || G.bld[c]) return false; }
+  if (d.exit) { const c = idx(cx + Math.floor(d.w / 2), cy + d.h); if (G.block[c] || bldAt(c)) return false; }
   if (!d.water && !levelSite(cx, cy, d.w, d.h)) return false;   // level ground only (levelSite)
   const x0 = cx * CELL, y0 = cy * CELL, x1 = (cx + d.w) * CELL, y1 = (cy + d.h) * CELL;
   for (const e of G.entities) {
-    if (e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > x0 - 2 && e.x < x1 + 2 && e.y > y0 - 2 && e.y < y1 + 2) return false;
+    if (e.alive && e.kind === 'unit' && !isAirborne(e) && !(kn && fogUnitHidden(team.id, e)) && e.x > x0 - 2 && e.x < x1 + 2 && e.y > y0 - 2 && e.y < y1 + 2) return false;
   }
   let near = false;
   for (const b of G.entities) {
