@@ -7741,15 +7741,18 @@ the north edge by another), the unit is still on its new move order about 50 px 
 
 **The interval between `R.held` and `G.hold` (`tools/sim/server-hold-window.js`).** After a socket close, server.js `drop()`
 sets `R.held` at once, but `G.hold` is only written by the next tick (up to 33 ms later), and a `'c'` is refused only when
-`G.hold` is set. The test puts an order exactly into that interval (in the same event-loop turn as the close, before the next
-tick) through server.js's own message handler. 40 trials, all as designed:
+`G.hold` is set. The test puts an order exactly into that interval (from a `close` listener that runs in the same emit as
+`drop()`, before any tick) through server.js's own message handler. 40 trials a run (the first suite run, which still looked for
+the interval from a setImmediate loop, missed it once: a tick came first and the order was refused by `G.hold`; the rerun 40 of
+40):
 - The other player's order in the interval: received with `G.hold` false, carried out once; the next tick holds, no simulation
   step until the dropped seat is back (G.t equal), and the order's effect is in the server state the resync sends. It is the same
   as an order that arrived a moment before the close. 10 of 10.
 - The dropped player's order sent just before its close: arrives ahead of the close on the same connection, carried out once.
   10 of 10.
-- The dropped player back inside the interval (its new socket open before the next tick, 9 of 10): its first order is carried
-  out once; when a tick fell in between (1 of 10) `G.hold` was on and the order was refused, as in any hold. 10 of 10.
+- The dropped player back inside the interval (its new socket open before the next tick: 10 of 10 in the rerun, 9 of 10 in
+  development): its first order is carried out once; when a tick fell in between (1 in development) `G.hold` was on and the
+  order was refused, as in any hold.
 - Nothing is queued, so nothing can run twice: net.js never sends an order again, and the server carries out what it receives
   at most once. **No defect.**
 - Observation (pending an owner decision, unchanged): `onMessage` does not check that a message came on the seat's current
