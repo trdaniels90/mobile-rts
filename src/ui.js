@@ -4288,8 +4288,8 @@ function draw() {
   // One unit: its combat record (kills, rank progress), its numbers, research and states. Every value from the world as it stands.
   function unitCard(u) {
     const w = cardWeapon(u), r = u.rank || 0, ranked = typeof gainsRank === 'function' && gainsRank(u);
-    const S = u.sq && typeof squadOf === 'function' ? squadOf(u) : null, worth = S ? S.kw : (u.killWorth || 0);
-    let rec = `<span class="cc-k" data-tip="Confirmed kills: enemy units and structures this ${u.cls === 'inf' ? 'soldier' : 'unit'} destroyed"><em>KILLS</em><b>${u.kills || 0}</b></span>`;
+    const S = u.sq && typeof squadOf === 'function' ? squadOf(u) : null, worth = Math.max(0, (S ? S.kw : (u.killWorth || 0)) - (u.hkw || 0));   // (R4: kills its side did not see are not shown, u.hk/u.hkw)
+    let rec = `<span class="cc-k" data-tip="Confirmed kills: enemy units and structures this ${u.cls === 'inf' ? 'soldier' : 'unit'} destroyed"><em>KILLS</em><b>${Math.max(0, (u.kills || 0) - (u.hk || 0))}</b></span>`;
     if (ranked) {
       if (r < VET.at.length) {
         const lo = r ? VET.at[r - 1] * u.def.cost : 0, hi = VET.at[r] * u.def.cost, f = Math.max(0, Math.min(1, (worth - lo) / (hi - lo)));

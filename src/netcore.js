@@ -67,7 +67,8 @@ const NetCore = (() => {
   // statistics only once the battle is over, for the debrief. Before, an opponent's copy was sent them all the battle long.)
   const PRIVATE = ['powers', 'powerPen', 'upgrades', 'research', 'labs', 'credits', 'power', 'queues', 'waiting', 'auto', 'focusSide', 'assist', 'assistSide'];
   const pubGen = (g) => ({ pub: true, rank: g ? g.rank : 1, xp: 0, pts: 0, spent: {}, pk: 0, pv: 0, sg: 0, sp: 0, sw: [], log: [] });
-  const teamPublicJSON = (t) => JSON.stringify(Object.fromEntries(TEAM.filter((k) => !PRIVATE.includes(k) && (k !== 'stats' || G.over)).map((k) => [k, k === 'gen' ? pubGen(t.gen) : t[k]])), rep);
+  // (R4: its low power as the opponent last saw it, world.js lowSeen: a structure lost or built out of their sight does not show.)
+  const teamPublicJSON = (t, P) => JSON.stringify(Object.fromEntries(TEAM.filter((k) => !PRIVATE.includes(k) && (k !== 'stats' || G.over)).map((k) => [k, k === 'gen' ? pubGen(t.gen) : k === 'low' && P && !P.all ? lowSeen(t.id, P.side) : t[k]])), rep);
 
   // A remote player: side is the side they command. full: the next snapshot carries everything and
   // their copy starts afresh (after a reconnect).
@@ -188,7 +189,7 @@ const NetCore = (() => {
     // Their own side (and allies) whenever it changes; the others now and then.
     for (let i = 0; i < G.teams.length; i++) {
       if (!P.all && !friendly(i, P.side) && P.snapN % 20 && !G.over && s.full !== true) continue;
-      const tm = !P.all && !friendly(i, P.side) ? teamPublicJSON(G.teams[i]) : teamJSON(G.teams[i]);
+      const tm = !P.all && !friendly(i, P.side) ? teamPublicJSON(G.teams[i], P) : teamJSON(G.teams[i]);
       if (tm === P.teamSent[i]) continue;
       (s.tm || (s.tm = []))[i] = JSON.parse(tm); P.teamSent[i] = tm;
     }

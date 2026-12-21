@@ -22,7 +22,7 @@ const root = path.resolve(process.argv[2] || '.');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const load = (seed, sides, map) => {
   const ctx = require(root + '/server/headless.js').load(), run = (s) => vm.runInContext(s, ctx);
-  run(`clockFix = 0; var reseed = (s) => { Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }; reseed(${seed || 7});
+  run(`Math = Object.create(Math); /* (R4: a Math of its own: server/headless.js gives every world the host's, so paired worlds in one process shared one Math.random) */ clockFix = 0; var reseed = (s) => { Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }; reseed(${seed || 7});
     newWorld('allies', 'normal', 9, 0, false, ${map ? JSON.stringify(map) : sides ? "'village'" : 'undefined'}, ${sides ? JSON.stringify(sides) : 'undefined'});
     G.me = 0; for (const t of G.teams) { t.isAI = false; t.auto = false; t.credits = 50000; }
     for (const u of G.entities) if (u.kind === 'unit') u.alive = false; G.entities = G.entities.filter((e) => e.alive);

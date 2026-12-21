@@ -3997,7 +3997,7 @@ function dishAngle(b, stage) {
     if (dishAngles.size > 64) for (const id of dishAngles.keys()) if (!G.byId.has(id)) dishAngles.delete(id);
     d = { a: b.id * 1.7, t: G.t }; dishAngles.set(b.id, d);
   }
-  const low = G.teams[b.team] && G.teams[b.team].low;
+  const low = typeof lowSeen === 'function' ? lowSeen(b.team, G.me) : G.teams[b.team] && G.teams[b.team].low;   // (R4: an enemy's as last seen)
   if (!(stage >= 2 || low)) d.a += DISH_SPEED * Math.max(0, Math.min(0.25, G.t - d.t));
   d.t = G.t;
   return d.a;

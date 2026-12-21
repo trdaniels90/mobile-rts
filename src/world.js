@@ -1829,6 +1829,8 @@ function planOf(team) {
   const ally = G.teams[team].ally, M = G.obsMem[ally];
   return M && M.length === NCELLS ? { ally, team, L: liveSight(team), M, W: G.wallMem ? G.wallMem[ally] : null } : null;
 }
+// (R4) A question about the ground asked for a side's decision (a harvester's field, the computer's base plans): on what it knows.
+function withPlan(team, f) { const was = PLAN; PLAN = team === undefined || team === null ? was : planOf(team) || was; try { return f(); } finally { PLAN = was; } }
 function planFree(c) {
   const P = PLAN;
   if (P.L[c] || (MOVER && MOVER.def && MOVER.def.naval)) return trueFree(c);
@@ -2848,6 +2850,29 @@ const fogBlocks = (team, t) => !!t && (t.ghost || (t.kind === 'bld' && !t.wall &
 // blind, as before.
 let FOG_SIGHTED = true;   // (let: tests compare with R2's firing)
 const fogUnitHidden = (team, t) => FOG_SIGHTED && !!t && t.kind === 'unit' && !!G.mem && !G.remote && hostile(team, t.team) && !liveSight(team)[cellOfPos(Math.max(0, Math.min(WORLD - 1, t.x)), Math.max(0, Math.min(WORLD - 1, t.y)))];
+// (R4) An enemy side's low power as the viewer's side last saw it: it changes only while one of that side's structures is in the
+// viewer's live sight (its stuttering lights, its radar dish at rest), so a structure lost or built out of sight does not show in
+// the look of the others. Own and allied sides, a remote copy (the host sent it already so) and no fog: as it is.
+function lowSeen(team, viewer) {
+  const t = G.teams[team];
+  if (!t) return false;
+  if (G.remote || !G.mem || !FOG_SIGHTED || viewer === undefined || viewer === null || alliedSides(team, viewer)) return !!t.low;
+  const k = (G.teams[viewer] ? G.teams[viewer].ally : viewer) + ':' + team, M = G.lowMem || (G.lowMem = {}), at = lowSeenAt[k];
+  if (at !== G.t || lowSeenAt.G !== G) {
+    if (lowSeenAt.G !== G) { for (const j in lowSeenAt) delete lowSeenAt[j]; lowSeenAt.G = G; }
+    lowSeenAt[k] = G.t;
+    const L = liveSight(viewer);
+    for (const b of G.entities) if (b.alive && b.kind === 'bld' && b.team === team && bldLive(L, b)) { M[k] = !!t.low; break; }
+  }
+  return !!M[k];
+}
+const lowSeenAt = {};
+// (R4) Did the killer's side see this death? Its spot in the side's live sight (a structure: any of its cells), not camouflaged.
+function killSeen(team, e) {
+  if (!FOG_SIGHTED || !G.mem || G.remote || !e) return true;
+  if (camoHidden(e, team)) return false;
+  return e.kind === 'bld' || e.kind === 'house' ? bldLive(liveSight(team), e) : !!liveSight(team)[cellOfPos(Math.max(0, Math.min(WORLD - 1, e.x)), Math.max(0, Math.min(WORLD - 1, e.y)))];
+}
 function fogLoseUnit(u) {   // (an order at an enemy unit now out of sight: to where it was last seen, guarding there)
   const s = u.order && u.order.seen;
   u.target = null;
@@ -4449,12 +4474,13 @@ function impact(kind, x, y, inAir, h) {
 // A weapon's reach for this unit: longer with each rank (VET.range). Buildings have no rank.
 function wRange(u, w) { return w.range * VET.range[u.rank || 0]; }
 function gainsRank(u) { return u.kind === 'unit' && u.def.cost > 0 && !u.def.scripted && !u.def.harvester && !!(u.def.weapon || u.def.weapon2 || u.def.gun); }
-function promote(u) {
+function promote(u, quiet) {   // (quiet, R4: earned by a kill its side did not see: the rank, without the ring and the line)
   if (G.remote || !u.alive || !gainsRank(u)) return;
   let r = u.rank || 0;
   while (r < VET.at.length && u.killWorth >= VET.at[r] * u.def.cost) r++;
   if (r === (u.rank || 0)) return;
   u.rank = r;
+  if (quiet) return;
   G.effects.push({ type: 'ring', x: u.x, y: u.y, lift: u.alt || 0, t: 0, life: 1.2, color: 'rgba(255,214,90,0.95)' });
   notify(G.teams[u.team], 'promo', r >= VET.at.length ? 'Unit promoted to elite' : 'Unit promoted', 12);
 }
@@ -4674,14 +4700,19 @@ function kill(e, attacker, wh, from) {
     if (attacker && hostile(attacker.team, e.team)) G.teams[attacker.team].stats.killed += e.cargo.length;
     e.cargo = [];
   }
+  // (R4, silent credit) A kill its side did not see (its spot out of the killer side's live sight, or camouflaged): every credit
+  // is given as before (bounty, kills, rank, General XP, statistics), but nothing on screen says so: no cash text or promotion
+  // ring and line at the spot, and the unit's card leaves it out of its confirmed kills (u.hk, u.hkw; killSeen).
+  const quiet = !!attacker && attacker.team !== undefined && hostile(attacker.team, e.team) && !killSeen(attacker.team, e);
+  if (quiet) e.quietKill = true;
   if (attacker && hostile(attacker.team, e.team)) {
     const st = G.teams[attacker.team].stats;
     if (e.kind === 'unit') st.killed++; else st.bldKilled++;
     // Kill bounty (OpenRA's GivesBounty, owner 2026-12-01, both modes): the killer's side gets back a share of what it destroyed.
     // A sold building never comes here (no attacker). The host alone pays; a guest's credits arrive in a snapshot.
     // General Rank (rank.js genPays): none for units a command power made, nor for kills by command powers.
-    if (!G.remote && e.def.cost && (typeof genPays !== 'function' || genPays(e, attacker))) { const n = Math.floor(e.def.cost * KILL_BOUNTY); G.teams[attacker.team].credits += n; if (n > 0) bountyText(attacker.team, e.x, e.y, n); }
-    if (attacker.kind === 'unit') { attacker.kills = (attacker.kills || 0) + 1; attacker.killWorth = (attacker.killWorth || 0) + (e.def.cost || 0); if (attacker.sq) squadKill(attacker, e.def.cost || 0); else promote(attacker); }
+    if (!G.remote && e.def.cost && (typeof genPays !== 'function' || genPays(e, attacker))) { const n = Math.floor(e.def.cost * KILL_BOUNTY); G.teams[attacker.team].credits += n; if (n > 0 && !quiet) bountyText(attacker.team, e.x, e.y, n); }
+    if (attacker.kind === 'unit') { attacker.kills = (attacker.kills || 0) + 1; attacker.killWorth = (attacker.killWorth || 0) + (e.def.cost || 0); if (quiet) { attacker.hk = (attacker.hk || 0) + 1; attacker.hkw = (attacker.hkw || 0) + (e.def.cost || 0); } if (attacker.sq) squadKill(attacker, e.def.cost || 0, quiet); else promote(attacker, quiet); }
   }
   if (typeof genKill === 'function') genKill(e, attacker);   // (rank.js: General Rank XP, once per death)
   if (e.kind === 'unit' && e.def.deploys === 'cy' && team.isAI && typeof aiLog === 'function') aiLog(team, 'mcv lost', { why: aiMcvJob(e) });   // (ai.js: a computer's base moves)
@@ -5594,7 +5625,8 @@ function fieldValue(f) {
   return ore;
 }
 // How far every cell is from `start` by land, in steps (-1: cannot be reached).
-function walkDistances(start) {
+function walkDistances(start, team) {   // (R4: team: the walk as that side knows the ground, FOG_PLAN)
+  if (team !== undefined && team !== null && !PLAN) return withPlan(team, () => walkDistances(start));
   const dist = new Int16Array(NCELLS).fill(-1), q = [start];
   dist[start] = 0;
   for (let qi = 0; qi < q.length; qi++) {
@@ -5639,7 +5671,7 @@ function pickField(u) {
   if (u.field && u.fieldPick) { if (fieldValue(u.field) > 0) return u.field; u.fieldPick = false; }   // the player's field: worked until bare
   if (u.field && fieldValue(u.field) >= FIELD_EMPTY) return u.field;
   const ref = nearestRefinery(u);
-  const walk = walkDistances(cellOfPos(ref ? dockPoint(ref).x : u.x, ref ? dockPoint(ref).y : u.y));
+  const walk = walkDistances(cellOfPos(ref ? dockPoint(ref).x : u.x, ref ? dockPoint(ref).y : u.y), u.team);   // (R4: fields reached on the ground as its side knows it)
   const crowd = new Map();
   for (const e of G.entities) if (e.alive && e !== u && e.def.harvester && e.field) crowd.set(e.field, (crowd.get(e.field) || 0) + 1);
   let best = null, bc = Infinity, rich = null, rv = 0;
@@ -7704,7 +7736,7 @@ function squadRecruit(from) {
   return m;
 }
 // Shared veterancy: the kill counts for the squad, measured against the squad's price, and every member takes the rank.
-function squadKill(u, worth) {
+function squadKill(u, worth, quiet) {   // (quiet, R4: a kill its side did not see: the rank, without the rings and the line)
   const S = squadOf(u);
   if (!S || G.remote) return;
   S.kw += worth;
@@ -7712,7 +7744,8 @@ function squadKill(u, worth) {
   while (r < VET.at.length && S.kw >= VET.at[r] * u.def.cost) r++;
   if (r === (S.rank || 0)) return;
   S.rank = r;
-  for (const m of squadMates(u)) { m.rank = r; G.effects.push({ type: 'ring', x: m.x, y: m.y, lift: 0, t: 0, life: 1.2, color: 'rgba(255,214,90,0.95)' }); }
+  for (const m of squadMates(u)) { m.rank = r; if (!quiet) G.effects.push({ type: 'ring', x: m.x, y: m.y, lift: 0, t: 0, life: 1.2, color: 'rgba(255,214,90,0.95)' }); }
+  if (quiet) return;
   notify(G.teams[u.team], 'promo', r >= VET.at.length ? 'Squad promoted to elite' : 'Squad promoted', 12);
 }
 // Host, once a frame: each squad out of the fight grows by one every `grow` s (2 or more left, fewer than `max`); a record with no

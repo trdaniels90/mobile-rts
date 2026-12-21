@@ -388,7 +388,7 @@ function aiDriveEvac(team, u) {
     // Not in a pocket (water, cliffs, forest, the map edge): the nearest spot round the preferred one with open, connected ground.
     const c0 = cellOfPos(y.x, y.y + y.h * CELL / 2 + CELL), c1 = freeCell(c0) ? c0 : nearestFreeCell(c0, 4);
     if (c1 >= 0) {
-      const walk = walkDistances(c1);
+      const walk = walkDistances(c1, team.id);   // (R4: as its side knows the ground)
       let bs = Infinity;
       for (let da = -1.6; da <= 1.61; da += 0.4) for (let dr = 0; dr <= 8; dr += 4) {
         const px = Math.max(2, Math.min(MAP - 3, Math.round(y.cx + 1 + Math.cos(a + da) * (r + dr)))), py = Math.max(2, Math.min(MAP - 3, Math.round(y.cy + 1 + Math.sin(a + da) * (r + dr))));
@@ -434,7 +434,7 @@ function aiExpandField(team) {
   let walk = null;
   if (main) {
     const c0 = cellOfPos(main.x, main.y + main.h * CELL / 2 + CELL), c1 = freeCell(c0) ? c0 : nearestFreeCell(c0, 4);
-    if (c1 >= 0) walk = walkDistances(c1);
+    if (c1 >= 0) walk = walkDistances(c1, team.id);   // (R4)
   }
   if (!walk) return null;
   // Teammates' bases and the fields they mine are theirs: not beside a teammate's Construction Yard (as its own), nor at
@@ -446,7 +446,7 @@ function aiExpandField(team) {
     if (mates.some((b) => Math.hypot(b.cx - f.cx, b.cy - f.cy) < (b.type === 'cy' ? BASE2_SEP + f.r + 4 : f.r + 8))) continue;
     if (plans.some((p) => Math.hypot(p.cx - f.cx, p.cy - f.cy) < BASE2_SEP + f.r + 4)) continue;   // a teammate's MCV on its way there
     const dHome = Math.hypot(f.cx - home.cx, f.cy - home.cy);
-    const fc = idx(Math.round(f.cx), Math.round(f.cy)), fw = walk[freeCell(fc) ? fc : (nearestFreeCell(fc, 6) >= 0 ? nearestFreeCell(fc, 6) : 0)];
+    const fc = idx(Math.round(f.cx), Math.round(f.cy)), fw = walk[withPlan(team.id, () => (freeCell(fc) ? fc : (nearestFreeCell(fc, 6) >= 0 ? nearestFreeCell(fc, 6) : 0)))];
     if (!(fw >= 0) || fw > dHome * 2 + 20) continue;
     { const a0 = Math.atan2(home.cy - f.cy, home.cx - f.cx), bk = f.r + 4; if (!aiOpenSite(walk, Math.round(f.cx + Math.cos(a0) * bk), Math.round(f.cy + Math.sin(a0) * bk))) continue; }
     if (dHome < 20 || dHome > Math.hypot(f.cx - foe.cx, f.cy - foe.cy)) continue;
@@ -473,7 +473,7 @@ function aiForwardSpot(team) {
   const guns = theirs.filter((b) => b.def.weapon && !b.def.antiAir);
   const c0 = cellOfPos(yard.x, yard.y + yard.h * CELL / 2 + CELL), c1 = freeCell(c0) ? c0 : nearestFreeCell(c0, 4);
   if (!(c1 >= 0)) return null;
-  const walk = walkDistances(c1);
+  const walk = walkDistances(c1, team.id);   // (R4)
   const toHome = Math.atan2(home.cy - near.cy, home.cx - near.cx);
   let best = null, bs = -Infinity;
   for (let da = -0.8; da <= 0.81; da += 0.2) for (let r = FWD_DIST - 3; r <= FWD_DIST + 3; r += 2) {
@@ -985,7 +985,7 @@ function aiEngTarget(team, from) {
   const foes = enemyUnitsOf(team.id).filter((e) => e.cls !== 'air' && e.def.weapon && fog(e));
   const cover = (x, y) => guns.filter((g) => Math.hypot(g.x - x, g.y - y) <= g.def.weapon.range + CELL * 2).length +
     0.25 * foes.filter((e) => Math.hypot(e.x - x, e.y - y) < CELL * 6).length;
-  const c0 = cellOfPos(from.x, from.y), walk = walkDistances(freeCell(c0) ? c0 : nearestFreeCell(c0, 4));
+  const c0 = cellOfPos(from.x, from.y), walk = walkDistances(freeCell(c0) ? c0 : nearestFreeCell(c0, 4), team.id);   // (R4)
   let best = null, bs = -Infinity;
   for (const b of theirs) {
     const val = ENG_VALUE[b.type] || (b.def.weapon ? 1 : 1.5), r = Math.max(b.w, b.h) / 2 + 3;

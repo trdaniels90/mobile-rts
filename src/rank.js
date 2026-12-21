@@ -136,13 +136,13 @@ function spendPoint(team, id) {
   notify(team, 'genspend', n.tiers ? `${n.name} ${genTierName(n, g.spent[id])}` : `${n.name} unlocked`, 1);
   return null;
 }
-function genXp(team, v) {
+function genXp(team, v, quiet) {   // (quiet, R4: XP from a kill its side did not see: the rank and its points, without the line)
   const g = genOf(team);
   g.xp += v;
   while (g.rank < 5 && g.xp >= GEN.xp[g.rank - 1]) {
     g.rank++; g.pts += GEN.up[g.rank];
     g.log.push({ t: Math.round(G.t), rank: g.rank });
-    notify(team, 'genrank', `Promoted to General rank ${g.rank}: ${GEN.up[g.rank] > 1 ? GEN.up[g.rank] + ' points' : 'a point'} to spend`, 1);
+    if (!quiet) notify(team, 'genrank', `Promoted to General rank ${g.rank}: ${GEN.up[g.rank] > 1 ? GEN.up[g.rank] + ' points' : 'a point'} to spend`, 1);
   }
 }
 // The attacker was a command power: a scripted aircraft (spy, transport, bombers, close air support), a power's shell or blast.
@@ -159,14 +159,14 @@ function genKill(e, attacker) {
   const val = e.def.cost || 0, g = genOf(team);
   if (genPowerSrc(attacker)) { g.pk++; g.pv += val; return; }
   if (!val) return;
-  genXp(team, val / GEN.per);
+  genXp(team, val / GEN.per, !!e.quietKill);
   const st = genTier(team, 'salvage');
   if (st) {
     const gross = val * SALVAGE.pct[st - 1];
     g.sw = g.sw.filter((w) => G.t - w[0] < SALVAGE.win);
     const room = Math.max(0, SALVAGE.cap - g.sw.reduce((s, w) => s + w[1], 0)), paid = Math.floor(Math.min(gross, room));
     g.sg += gross; g.sp += paid;
-    if (paid > 0) { g.sw.push([G.t, paid]); team.credits += paid; if (typeof bountyText === 'function') bountyText(team.id, e.x, e.y + 8, paid); }
+    if (paid > 0) { g.sw.push([G.t, paid]); team.credits += paid; if (typeof bountyText === 'function' && !e.quietKill) bountyText(team.id, e.x, e.y + 8, paid); }   // (R4: silent for a kill its side did not see)
   }
 }
 // world.js addUnit: training (a unit made from now on starts one veterancy rank up).

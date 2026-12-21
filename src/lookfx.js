@@ -114,7 +114,7 @@ function lookAlive(g, e) {
   const A = aliveSpots(e.type, e.faction);
   g.save(); g.globalCompositeOperation = 'lighter'; g.upright = true;
   if (e.type === 'power' || e.type === 'apower') {   // the plant's glow breathing; it stutters on low power
-    const low = G.teams[e.team] && G.teams[e.team].low, k = low ? (Math.sin(t * 23 + e.id) > 0.3 ? 0.25 : 0.05) : 0.5 + 0.5 * Math.sin(t * 2.4 + e.id);
+    const low = lowSeen(e.team, G.me), k = low ? (Math.sin(t * 23 + e.id) > 0.3 ? 0.25 : 0.05) : 0.5 + 0.5 * Math.sin(t * 2.4 + e.id);
     const col = e.faction === 'soviets' ? 'rgb(255,150,60)' : 'rgb(110,200,255)', gl = fxTint(S, col);
     for (const s of A.stacks) { const [px, py] = liftPt(x + s.x, y + s.y, (s.z - 3) * VK); g.globalAlpha = 0.25 + 0.5 * k; g.drawImage(gl, px - 7, py - 7, 14, 14); }
   }
@@ -205,7 +205,7 @@ function fxUpdate() {
       }
       const ns = ALIVE_STEAM[e.type];
       if (!ns || e.buildT < 1 || e.sellT > 0 || e.hp < e.maxHp * 0.6 || !fxSeen(e.x, e.y)) continue;   // (below 60% the look's dark smoke takes over)
-      const A = aliveSpots(e.type, e.faction), busy = e.type === 'factory' && producing(e), low = G.teams[e.team] && G.teams[e.team].low;
+      const A = aliveSpots(e.type, e.faction), busy = e.type === 'factory' && producing(e), low = lowSeen(e.team, G.me);
       const rate = (busy ? 2.4 : 1.1) * (low ? 0.3 : 1), L = gLift(e.cx * CELL + e.w * CELL / 2, e.cy * CELL + e.h * CELL / 2);
       A.stacks.forEach((s, i) => {
         const key = e.id * 8 + i; let a = (S.acc.get(key) || ((e.id * 0.37 + i * 0.5) % 1)) + rate * dt * (0.8 + 0.4 * Math.sin(G.t * 0.7 + i + e.id));
