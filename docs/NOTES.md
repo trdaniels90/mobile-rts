@@ -7723,8 +7723,8 @@ away) and waited 2.5 s. Where the follow-on spot needs a detour (Bridge: the roc
 the north edge by another), the unit is still on its new move order about 50 px from the first spot at that moment.
 - Reproduced with no browser and no disconnect (`tools/sim/server-arrival.js`, and the 2.13 investigation's replay of the same
   trial sequence on the real server with plain clients, 320 trials: no cut, close, silent and the plan's mix): at the arrival
-  check the unit had arrived in 320 of 320 (2-31 px, order off move); read 2.5 s after the follow-on order instead, 6 failed with
-  48-56 px and order move, among them 2 with no disconnect at all and 1 close. Headless from the frozen server state of such a
+  check the unit had arrived in 320 of 320 (2-59 px, every one off its move order); read 2.5 s after the follow-on order instead,
+  8 failed with 48-56 px and order move: 2 with no disconnect at all, 1 close, 5 silent. Headless from the frozen server state of such a
   trial, 20 of 20 the same: arrived 20 px from the spot 1.7 s after the move; the follow-on takes 4.6-4.9 s, so 2.5 s after it
   the unit is 47-51 px from the first spot on its move order.
 - Why only silent: the 4th move of the same unit in a battle (the 7th and 8th trials) is where the moves have drifted next to the
