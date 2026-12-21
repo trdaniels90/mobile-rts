@@ -247,13 +247,22 @@ const NetCore = (() => {
     // The debrief's log as it grows (a sample every 15 s), so a phone that has to end the battle on its own
     // (it could not reconnect) still has its graphs. Each list goes from where this player's copy is.
     const L = G.log, ls = P.logSent || (P.logSent = [0, 0, 0]);
+    // (R3: an opponent's columns (army, income, structures, refineries, trucks), its events, its fallen and its waves only once the
+    // battle is over (the 'end' message carries the whole log); before, every side's were sent all the battle long.
+    // R4: and nothing that tells of them: the copy's own counts (P.logAt) place what is sent, and only the side's own and its allies'
+    // events and fallen go, so how many an opponent had is not told by the positions or by a message with nothing in it; once the
+    // log is open (the end, a spectator, a beaten player watching) the whole of it goes again from the start.)
+    const open = P.all || P.watch || !!G.over, fr = (i) => open || friendly(i, P.side);
+    const smp = (x) => (open ? x : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? v.map((y, i) => (fr(i) ? y : null)) : v])));
+    const mineOf = (x) => open || x.team === undefined || fr(x.team);
+    const at = P.logAt || (P.logAt = [0, 0, 0]);
+    if (open && !P.logOpen) { P.logOpen = true; ls[0] = ls[1] = ls[2] = 0; at[0] = at[1] = at[2] = 0; }
     if (L.samples.length > ls[0] || L.events.length > ls[1] || L.fallen.length > ls[2]) {
-      // (R3: an opponent's columns (army, income, structures, refineries, trucks), its events, its fallen and its waves only once the
-      // battle is over (the 'end' message carries the whole log); before, every side's were sent all the battle long)
-      const open = P.all || P.watch || !!G.over, fr = (i) => open || friendly(i, P.side);
-      const smp = (x) => (open ? x : Object.fromEntries(Object.entries(x).map(([k, v]) => [k, Array.isArray(v) ? v.map((y, i) => (fr(i) ? y : null)) : v])));
-      const mineOf = (x) => open || x.team === undefined || fr(x.team);
-      s.log = { at: ls.slice(), s: L.samples.slice(ls[0]).map(smp), e: L.events.slice(ls[1]).filter(mineOf), f: L.fallen.slice(ls[2]).filter(mineOf).map(pack), w: open ? L.waves : L.waves.map((y, i) => (fr(i) ? y : 0)) };
+      const sN = L.samples.slice(ls[0]).map(smp), eN = L.events.slice(ls[1]).filter(mineOf), fN = L.fallen.slice(ls[2]).filter(mineOf).map(pack);
+      if (sN.length || eN.length || fN.length) {
+        s.log = { at: at.slice(), s: sN, e: eN, f: fN, w: open ? L.waves : L.waves.map((y, i) => (fr(i) ? y : 0)) };
+        at[0] += sN.length; at[1] += eN.length; at[2] += fN.length;
+      }
       P.logSent = [L.samples.length, L.events.length, L.fallen.length];
     }
     if (G.over) s.over = { winner: G.over.winner, t: round(G.over.t) };
