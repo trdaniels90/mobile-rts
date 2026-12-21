@@ -1,7 +1,7 @@
 # Phase 2.11 additions, run after release.txt in the final run (tools/sim/run-suite.js). $C is the candidate tree under its
 # release version, $W the folder with the old checkouts (wt-main, wt-base, wt-p29), $P the release scratch folder (wt-old: public
 # 2026.12.18; wt-rollback: 2026.12.18 with a 2026.12.20.1 rollback entry), $V the kept previous-release folder, $O an output folder.
-no-public-selftest | 300  | node tools/sim/no-public-selftest.js $R
+no-public-selftest | 300  | NO_PUBLIC_TEST_HOSTS=localhost NO_PUBLIC_TEST_SUPA=rt.selftest.invalid node tools/sim/no-public-selftest.js $R
 server-drop        | 3600 | node tools/sim/server-drop.js $R --repeat 20
 tunnel-online2     | 1500 | node tools/sim/tunnel-online2.js $R
 loading-end        | 1500 | node tools/sim/loading-end.js $R

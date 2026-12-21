@@ -1,0 +1,4 @@
+# Phase 2.13 section 6: the two network layers, each proved with controlled destinations only (never a real host).
+# no-public-selftest MUST exit 1 (its deliberate attempts on the test-only blocked hosts are fatal by design); netjail-selftest must pass.
+no-public-selftest | 300  | NO_PUBLIC_TEST_HOSTS=localhost NO_PUBLIC_TEST_SUPA=rt.selftest.invalid node tools/sim/no-public-selftest.js $R
+netjail-selftest   | 300  | node tools/sim/netjail-selftest.js $R
