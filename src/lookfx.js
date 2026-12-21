@@ -59,7 +59,7 @@ function fxTint(S, col) {
   if (!c) { c = mkCanvas(48, 48); const x = c.getContext('2d'); x.drawImage(S.pics.glow, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = col; x.fillRect(0, 0, 48, 48); S.tinted.set(col, c); }
   return c;
 }
-const fxSeen = (x, y) => { const cx = (x / CELL) | 0, cy = (y / CELL) | 0; return cx >= 0 && cy >= 0 && cx < MAP && cy < MAP && G.seen[idx(cx, cy)]; };
+const fxSeen = (x, y) => { const cx = (x / CELL) | 0, cy = (y / CELL) | 0; return cx >= 0 && cy >= 0 && cx < MAP && cy < MAP && viewLive()[idx(cx, cy)]; };   // (dynamic fog: effects in live sight only)
 const fxOwn = (e) => G.watching || (typeof alliedSides === 'function' ? alliedSides(e.team, G.me) : e.team === G.me);
 
 // ---- Living structures: where the stacks and roofs are (from each type's voxel model, like look.js structLamps) ------

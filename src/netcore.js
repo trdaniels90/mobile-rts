@@ -88,20 +88,30 @@ const NetCore = (() => {
   function snapshot(P, fx, ev) {
     const fog = fogOf(P.side);
     const view = P.watch ? (ALL && ALL.length === NCELLS ? ALL : (ALL = new Uint8Array(NCELLS).fill(1))) : fog;   // a beaten player watching sees everything
-    const seen = (x, y) => !!view[cellOfPos(x, y)];
+    // (Dynamic fog, 2026-12-21: what is happening is sent only where the player has live sight (world.js liveSight): units,
+    // shots, effects, sounds and ore. An enemy unit leaving it is taken off the player's copy (r) and sent whole again when seen;
+    // an enemy structure out of sight is left as last sent (the player's last-known picture), and its end is sent only once its
+    // ground is in sight again. Uncovered ground (fog) is still sent as before.)
+    const live = P.watch || P.all ? view : liveSight(P.side);
+    const clampX = (v) => Math.max(0, Math.min(WORLD - 1, v));
+    const seen = (x, y) => Number.isFinite(x) && Number.isFinite(y) && !!live[cellOfPos(clampX(x), clampX(y))];
+    const bldSeen = (x) => typeof x.cx === 'number' && bldLive(live, x);
     function shown(x, last) {
       if (P.all || friendly(x.team, P.side)) return true;
       if (x.kind === 'unit' && x.inHouse && x.inHouse.kind === 'bld') return false;   // a crewed post's crew (world.js): never to an opponent
       if (x.kind === 'unit' && camoHidden(x, P.side)) return !!(last && last.exposed);   // a Submarine diving: one last snapshot (exposed: false), then nothing until it surfaces
       if (camoHidden(x, P.side) && !last) return false;   // a camouflaged structure is not mentioned until it gives itself away
-      if (x.kind === 'bld') return seen(x.cx * CELL + 1, x.cy * CELL + 1) || seen((x.cx + x.w) * CELL - 1, (x.cy + x.h) * CELL - 1);
-      return seen(x.x, x.y) || (last && typeof last.x === 'number' && seen(last.x, last.y));
+      if (x.kind === 'bld') return bldSeen(x);
+      return seen(x.x, x.y);
     }
     const e = {}, r = [], sent = P.sent;
     for (const x of G.entities) {
       if (!x.alive) continue;
       let last = sent.get(x.id), out = null;
-      if (!shown(x, last)) continue;
+      if (!shown(x, last)) {
+        if (last && x.kind === 'unit' && !P.all && !friendly(x.team, P.side) && !(camoHidden(x, P.side) && last.exposed)) { r.push(x.id); sent.delete(x.id); }   // (out of live sight: off their copy)
+        continue;
+      }
       if (!last) sent.set(x.id, (last = {}));
       for (const k in x) {
         if (SKIP.has(k)) continue;
@@ -120,9 +130,20 @@ const NetCore = (() => {
       for (const k in last) if (!(k in x)) { delete last[k]; (out || (out = {}))[k] = null; }
       if (out) e[x.id] = out;
     }
-    for (const id of sent.keys()) { const x = G.byId.get(id); if (!x || !x.alive) { r.push(id); sent.delete(id); } }
+    for (const [id, last] of sent) {
+      const x = G.byId.get(id);
+      if (x && x.alive) continue;
+      if (!P.all && last.kind === 'bld' && last.team !== undefined && !friendly(last.team, P.side) && !bldSeen(last)) continue;   // (gone out of sight: still standing for them)
+      r.push(id); sent.delete(id);
+    }
     const s = { k: 's', t: round(G.t), e, r, p: G.projectiles.filter((p) => !p.dead && seen(p.x, p.y)).map(pack) };
     if (P.full) { s.full = true; P.full = false; }
+    // Live sight from reconnaissance (Radar Sweeps, glimpses): the player's own copy draws its fog from it (world.js liveSight).
+    if (!P.all) {
+      const sw = (G.sweeps || []).filter((w) => w.until > G.t && friendly(w.team, P.side));
+      const k = JSON.stringify(sw);
+      if (k !== P.swSent) { s.sw = sw; P.swSent = k; }
+    }
     // (a General Rank strike's target cue, `warnTeam`: also to the caster's side and friends wherever it is, rank.js genWarn)
     // (`onlyTeam`: a Radar Sweep's ring, to that side, its allies and spectators only)
     const near = fx.filter((f) => (f.onlyTeam === undefined || P.all || friendly(f.onlyTeam, P.side)) && (typeof f.x !== 'number' || seen(f.x, f.y) || (f.warnTeam !== undefined && friendly(f.warnTeam, P.side))));
@@ -148,7 +169,7 @@ const NetCore = (() => {
     if (f.length) s.fog = f;
     if (P.snapN++ % ORE_EVERY === 0) {
       const o = [];
-      for (let i = 0; i < NCELLS; i++) if ((G.ore[i] !== P.oreSent[i] || G.gem[i] !== P.gemSent[i]) && view[i]) { P.oreSent[i] = G.ore[i]; P.gemSent[i] = G.gem[i]; o.push(i, G.ore[i], G.gem[i]); }
+      for (let i = 0; i < NCELLS; i++) if ((G.ore[i] !== P.oreSent[i] || G.gem[i] !== P.gemSent[i]) && live[i]) { P.oreSent[i] = G.ore[i]; P.gemSent[i] = G.gem[i]; o.push(i, G.ore[i], G.gem[i]); }
       if (o.length) s.ore = o;
     }
     // Walls and gates: the cells that changed, where this player can see (with the ore, every fifth snapshot).

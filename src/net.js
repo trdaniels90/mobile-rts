@@ -762,6 +762,7 @@ const Net = (() => {
     if (s.tm) s.tm.forEach((t, i) => { if (t) { const shown = G.teams[i].shown; Object.assign(G.teams[i], unpack(t)); G.teams[i].shown = shown; } });
     if (s.rt && G.teams[G.me]) G.teams[G.me].route = s.rt;   // (this player's own Hidden Route: netcore routeView; shown by routeStatus)
     if (s.fog) { const fog = G.fog[G.me]; for (const i of s.fog) fog[i] = 1; G.shroudDirty = true; }
+    if (s.sw) G.sweeps = s.sw;   // (reconnaissance live sight: dynamic fog, netcore)
     if (s.ore) for (let i = 0; i < s.ore.length; i += 3) { G.ore[s.ore[i]] = s.ore[i + 1]; G.gem[s.ore[i]] = s.ore[i + 2]; }
     if (s.sp) applySpans(s.sp);
     if (s.hv) applyHouses(s.hv);

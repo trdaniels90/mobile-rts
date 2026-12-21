@@ -3811,6 +3811,42 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   reach of the buildings there (`aiOutpostYard`; `team.naval.yardAt` tells `aiFindSpot` where it goes). Yards by Outposts do not
   count toward the two at home. Measured (raider v turtle, 15 min): Outposts with 4 to 5 guns, yards beside those by the sea.
 
+## Dynamic fog of war (2026-12-21, owner's item 17, both modes, not released: private branch `rc/fog`)
+
+- Owner: "Dynamic StarCraft-style fog of war": three visibility states, explored areas dimmed (begin about 40%), a smooth fade of
+  about 0.5 s, last-known enemy buildings and ore, recon gives live sight for a while, radar and the computer under the same rules.
+  Owner's picks (2026-12-21): **single player and online both; no Classic option** (one rule set).
+- **States per cell, per alliance:** unexplored (`G.fog[side]` 0, black); explored out of live sight (dimmed `FOG_DIM` 0.4; enemy
+  structures as last seen, ore as last seen, no enemy units, shots or effects); in live sight (`liveSight(side)`, worked out every
+  0.25 s, the same function the spotters already used).
+- **Memory** (world.js `fogRemember`, with the shroud timer every 0.25 s; host only): `G.mem[ally][id]` is a shallow copy of each
+  enemy structure taken while it is in live sight (and not camouflaged). A structure put up out of sight is not in it (unknown); one
+  destroyed out of sight stays until its ground is in live sight again; `G.oreMem[ally]` keeps ore and gems as last seen. Both are
+  plain data, so saves keep them; a save from before seeds the memory from what stood on its uncovered ground (the old rule).
+- **One rule everywhere:** `knownTo` (memory, or in sight now) for structures; `sideSees` and `inViewOf` (live sight) for units;
+  so the computer (ai.js: its unit awareness moved from `G.fog` to `inViewOf`), online orders (`fairTarget`), Smart Area Attack and
+  the snapshots agree. Attack orders on a remembered structure still go while it stands.
+- **Reconnaissance:** Radar Sweep was already live sight for its 5 s; the Spy Plane's circle now also gives `SPY_SIGHT_T` 5 s of
+  live sight; a side shot at from outside its live sight gets a `GLIMPSE_T` 2 s glimpse (radius `SHOT_REVEAL`) of the shooter (once
+  per shooter per 2 s). All are entries in `G.sweeps` (world.js `glimpse`).
+- **Online** (netcore `snapshot`): units, shots, effects, sounds and ore go only where the player has live sight. An enemy unit
+  leaving it is taken off the player's copy (`r`) and sent whole again when seen; an enemy structure out of sight gets no news (the
+  copy is the player's last-known picture) and its removal is sent only once its ground is in sight. `s.sw` carries the player's
+  reconnaissance (G.sweeps) so their copy can dim the fog the same way. The guest's copy itself needs no memory.
+- **Drawing** (ui.js): `fogCur` holds each cell's drawn darkness and moves to its aim (255 / FOG_DIM / 0) over `FOG_FADE` 0.5 s
+  (straight there for a new battle, map view or watching); the shroud picture is the same one-pixel-per-cell canvas, uploaded when
+  it changes. `fogGhosts()` draws remembered structures out of sight (also on the radar), `fogOre()` the remembered ore; enemy
+  units, shots and effects are drawn in live sight only (the player's own markers anywhere: `FX_ANYWHERE`). A tap on a remembered
+  structure still standing picks the structure (so attack orders work); one since destroyed is not picked.
+- **Measured (headless, AI against AI, seeds 9, 21, 33, 30 minutes, against the unchanged candidate):** both computers still find
+  and fight each other; kills 518 / 459 / 484 (candidate 329 / 529 / 506); structures destroyed 24 / 24 / 18 (candidate 1 / 6 / 7).
+  The computer reaches bases more often under the fog: a balance effect for the owner to judge.
+- **Known limits:** selecting a remembered structure still standing shows its live details (health) in the selection panel; the
+  computer drops a remembered structure from its targets once it is destroyed even out of sight (it filters on `alive`); corpses,
+  wrecks and scorch marks out of sight are still drawn under the dim fog.
+- Tests: `tools/sim/fog-dynamic.js` (new), `tools/sim/fog-fairness.js` cases 2-3 and 4 changed with the model (their old text said
+  the opposite rule); screenshots and an MP4 are in the private evidence.
+
 ## Fog of war over raised ground: no grid lines (2026-11-29, looks only, both modes)
 
 - **Seen (owner):** thin dark diagonal lines in a diamond grid near the edge of the explored ground. On maps with raised

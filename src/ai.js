@@ -639,7 +639,7 @@ function aiRouteSpot(team) {
   const home = aiRouteHome(team) || buildingsOf(team.id).find((b) => b.type === 'cy');
   if (!foe || !home) return null;
   const far = Math.max(1, Math.hypot(foe.cx - st.cx, foe.cy - st.cy));
-  const theirs = G.entities.filter((b) => b.alive && b.kind === 'bld' && hostile(b.team, team.id) && G.fog[team.id][idx(b.cx, b.cy)]);
+  const theirs = G.entities.filter((b) => b.alive && b.kind === 'bld' && hostile(b.team, team.id) && knownTo(team.id, b));   // (dynamic fog: what it remembers)
   let best = null, bs = -Infinity;
   for (const [px, py] of A.trail) {
     if (Math.hypot(px - home.cx, py - home.cy) < AI_ROUTE.gap) continue;
@@ -725,7 +725,7 @@ function casSafe(team, t) {
   return true;
 }
 function aiCasTarget(team) {
-  const seen = G.fog[team.id], vehs = enemyUnitsOf(team.id).filter((u) => u.cls === 'veh' && !u.def.harvester && seen && seen[cellOfPos(u.x, u.y)]);
+  const seen = inViewOf(team.id), vehs = enemyUnitsOf(team.id).filter((u) => u.cls === 'veh' && !u.def.harvester && seen(u));   // (dynamic fog: live sight)
   let best = null, bn = 2;
   for (const v of vehs) {
     const n = vehs.filter((o) => Math.hypot(o.x - v.x, o.y - v.y) < POWERS.cas.r).length;
@@ -947,9 +947,9 @@ function aiApcs(team) {
       if (a.bail && a.hp < a.maxHp * APC_BAIL_HP && G.t - (a.hitT ?? -99) < 2) { commandUnload([a]); a.apcBack = true; continue; }
     }
     if (cargo.length && !a.unload && (a.order.type === 'hunt' || a.order.type === 'attack' || a.defending || a.assisting)) {
-      const fog = G.fog[team.id];
+      const fog = inViewOf(team.id);   // (dynamic fog: live sight)
       const near = a.hp < a.maxHp * 0.5 || (a.target && a.target.alive) || G.t - (a.hitT || -99) < 2 ||
-        enemyUnitsOf(team.id).some((e) => e.cls !== 'air' && fog[cellOfPos(e.x, e.y)] && Math.hypot(e.x - a.x, e.y - a.y) < APC_UNLOAD_R * CELL) ||
+        enemyUnitsOf(team.id).some((e) => e.cls !== 'air' && fog(e) && Math.hypot(e.x - a.x, e.y - a.y) < APC_UNLOAD_R * CELL) ||
         enemyBuildingsOf(team.id).some((b) => targetable(team.id, b) && distTo(a, b) < APC_UNLOAD_R * CELL);
       if (near) { commandUnload([a]); a.apcBack = true; }
       continue;
@@ -974,8 +974,8 @@ const ENG_VALUE = { cy: 6, factory: 5, tech: 5, airfield: 4, refinery: 4, helipa
 function aiEngTarget(team, from) {
   const theirs = enemyBuildingsOf(team.id).filter((b) => targetable(team.id, b) && b.buildT >= 1 && b.sellT <= 0);
   if (!theirs.length) return null;
-  const guns = theirs.filter((b) => b.def.weapon && !b.def.antiAir), fog = G.fog[team.id];
-  const foes = enemyUnitsOf(team.id).filter((e) => e.cls !== 'air' && e.def.weapon && fog[cellOfPos(e.x, e.y)]);
+  const guns = theirs.filter((b) => b.def.weapon && !b.def.antiAir), fog = inViewOf(team.id);   // (dynamic fog: live sight)
+  const foes = enemyUnitsOf(team.id).filter((e) => e.cls !== 'air' && e.def.weapon && fog(e));
   const cover = (x, y) => guns.filter((g) => Math.hypot(g.x - x, g.y - y) <= g.def.weapon.range + CELL * 2).length +
     0.25 * foes.filter((e) => Math.hypot(e.x - x, e.y - y) < CELL * 6).length;
   const c0 = cellOfPos(from.x, from.y), walk = walkDistances(freeCell(c0) ? c0 : nearestFreeCell(c0, 4));

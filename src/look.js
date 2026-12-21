@@ -1397,7 +1397,7 @@ function drawSkyBeams(g, vx, vy, k, t, night) {
   // The beam is one picture (skyBeamPic) laid along it by a transform: drawn as a gradient-filled shape it was cut out
   // of WebGL's 2D layer and uploaded every frame (~30,000 px a beam at a PC's size). Aircraft are gathered once.
   const B = skyBeamPic(), planes = [];
-  for (const u of G.entities) if (u.alive && u.cls === 'air' && u.alt > 4 && G.seen[cellOfPos(u.x, u.y)]) planes.push(u);
+  for (const u of G.entities) if (u.alive && u.cls === 'air' && u.alt > 4 && (alliedSides(u.team, G.me) || viewLive()[cellOfPos(u.x, u.y)])) planes.push(u);   // (dynamic fog: live)
   g.save(); g.globalCompositeOperation = 'lighter';
   for (const e of G.entities) {
     if (!e.alive || e.type !== 'aagun' || e.buildT < 1 || !G.seen[idx(e.cx, e.cy)]) continue;

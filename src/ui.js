@@ -7,10 +7,11 @@
   const view = mkCanvas(64, 64), vctx = view.getContext('2d');
   const softCv = {};   // (draw's soft layers for WebGL: the edge's haze and mist)
   // One pixel per cell: remade when a battle is on a map of another size (afterNewWorld).
-  let shroudCanvas, sctx, shroudImg, miniTerrain, mtctx;
+  let shroudCanvas, sctx, shroudImg, miniTerrain, mtctx, fogCur, fogAt = 0; const fogFor = { g: null, s: null };   // (fogCur: the fog's darkness per cell as drawn now, fading to its aim: dynamic fog)
   const mapPictures = () => {
     if (shroudCanvas && shroudCanvas.width === MAP) return;
     shroudCanvas = mkCanvas(MAP, MAP); sctx = shroudCanvas.getContext('2d'); shroudImg = sctx.createImageData(MAP, MAP);
+    fogCur = new Uint8Array(MAP * MAP).fill(255);
     miniTerrain = mkCanvas(MAP, MAP); mtctx = miniTerrain.getContext('2d');
   };
   mapPictures();
@@ -875,7 +876,7 @@
   let shroudDark = 1;   // (unexplored cells, counted when the fog is redrawn below)
   const shroudClear = (x0, y0, x1, y1) => {
     const c0 = Math.max(0, Math.floor(x0 / CELL) - 1), c1 = Math.min(MAP - 1, Math.floor(x1 / CELL) + 1), r0 = Math.max(0, Math.floor(y0 / CELL) - 1), r1 = Math.min(MAP - 1, Math.floor(y1 / CELL) + 1);
-    for (let y = r0; y <= r1; y++) for (let x = c0; x <= c1; x++) if (!G.seen[y * MAP + x]) return false;
+    for (let y = r0; y <= r1; y++) for (let x = c0; x <= c1; x++) if (fogCur[y * MAP + x]) return false;   // (dynamic fog: any fog drawn there)
     return true;
   };
   // (round 7, 2026-12-17, GLR.opt.shr: the fog over the raised ground (hud) recorded for WebGL in blocks of SHR_B world px, each
@@ -898,7 +899,7 @@
       // in a big battle was most frames. The kept quads still show the fog picture as it is now (gl.js spriteTex follows _ver).)
       const c0 = Math.max(0, Math.floor(bx / CELL) - 1), c1 = Math.min(MAP, Math.ceil((bx + SHR_B) / CELL) + 1), r0 = Math.max(0, Math.floor(by / CELL) - 1), r1 = Math.min(MAP, Math.ceil((by + SHR_B) / CELL) + 1);
       let sn = 0, sw = 0;
-      for (let r = r0; r < r1; r++) for (let c = c0, i = r * MAP + c0; c < c1; c++, i++) if (G.seen[i]) { sn++; sw = (sw + i * 2654435761) >>> 0; }
+      for (let r = r0; r < r1; r++) for (let c = c0, i = r * MAP + c0; c < c1; c++, i++) if (fogCur[i] !== 255) { sn++; sw = (sw + i * 2654435761 + fogCur[i] * 40503) >>> 0; }   // (dynamic fog: the drawn darkness is the key)
       GLR.keep(v, B, (GLR.opt.shrm ? sn + ':' + sw : ver) + ',' + ((dig && dig.get(id)) || 0) + (GLR.opt.shrm ? 'm' : ''), () => {
         if (GLR.opt.shrm) {
           // (round 8, GLR.opt.shrm: along each row, chunks on the same plane (the same hillFit numbers, so set() gives the same
@@ -931,7 +932,32 @@
     warp.flat();
   };
   const houseSeen = (h) => G.seen[idx(h.cx, h.cy)] || G.seen[idx(h.cx + h.w - 1, h.cy + h.h - 1)];
-  const visibleToPlayer = (e) => !e.inHouse && (alliedSides(e.team, G.me) || (!camoHidden(e, G.me) && (e.kind === 'bld' ? (G.seen[idx(e.cx, e.cy)] || G.seen[idx(e.cx + e.w - 1, e.cy + e.h - 1)]) : seenAt(e.x, e.y))));
+  // DYNAMIC FOG (world.js DYNAMIC FOG OF WAR). fogLive(): what this device shows live (the player's live sight; everything in map
+  // view or watching). On an online guest's copy the host sends only what is in their live sight and leaves enemy structures as
+  // last seen, so there everything present is shown (the old rule). Otherwise an enemy unit shows in live sight only, and an
+  // enemy structure out of sight is drawn as remembered (fogGhosts: the copy taken when last seen, also one since destroyed).
+  const FX_ANYWHERE = { ordAtk: 1, ordMove: 1, ring: 1, warn: 1, sweep: 1 };   // (the player's own markers and cues: drawn in the fog too)
+  const fogPlain = () => !!G.remote || G.me < 0 || !G.fog || G.seen !== G.fog[G.me];
+  const fogLive = () => (fogPlain() ? G.seen : liveSight(G.me));
+  const liveAtPos = (L, x, y) => !!L[cellOfPos(Math.max(0, Math.min(WORLD - 1, x)), Math.max(0, Math.min(WORLD - 1, y)))];
+  const visibleToPlayer = (e) => !e.inHouse && (alliedSides(e.team, G.me) || (!camoHidden(e, G.me) && (fogPlain()
+    ? (e.kind === 'bld' ? (G.seen[idx(e.cx, e.cy)] || G.seen[idx(e.cx + e.w - 1, e.cy + e.h - 1)]) : seenAt(e.x, e.y))
+    : (e.kind === 'bld' ? bldLive(fogLive(), e) : liveAtPos(fogLive(), e.x, e.y)))));
+  // Remembered enemy structures not in live sight now: their last-seen copies (world.js fogRemember), to draw instead.
+  const fogGhosts = () => {
+    if (fogPlain() || !G.mem) return [];
+    const m = G.mem[allyOf(G.me)], L = fogLive(), out = [];
+    if (m) for (const id in m) { const e = G.byId.get(+id); if (e && e.alive && bldLive(L, e)) continue; out.push(m[id]); }
+    return out;
+  };
+  // Ore as this device shows it: live in sight, else as the side last saw it (G.oreMem).
+  const fogOre = () => {
+    if (fogPlain() || !G.oreMem) return null;
+    const om = G.oreMem[allyOf(G.me)];
+    return om ? { om, L: fogLive() } : null;
+  };
+  const oreShown = (F, c) => (F && !F.L[c] ? F.om.ore[c] : G.ore[c]);
+  const gemShown = (F, c) => (F && !F.L[c] ? F.om.gem[c] : G.gem[c]);
 
 const gateAnim = new Map();   // cell -> { v: how far a gate's barrier is down (0 to 1), t: when last drawn }
 // Phones keep at most SPRITE_KEEP sprites made in play (owner, 2026-11-21, after a 3 v 3 crashed a phone: "1", lighter
@@ -1110,10 +1136,10 @@ function draw() {
         v.drawImage(e, -P * CELL, -P * CELL, (MAP + 2 * P) * CELL, (MAP + 2 * P) * CELL);
         v.imageSmoothingEnabled = false; GLR.listDepth(null);
       }
-      const list = [];
+      const list = [], OF = fogOre();
       for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
-        const c = idx(cx, cy), o = G.ore[c];
-        if (o && onScr((cx + 0.5) * CELL, (cy + 0.5) * CELL, 40, 40, 40)) list.push({ cx, cy, o, gem: G.gem[c], key: viewDepth((cx + 0.5) * CELL, (cy + 0.5) * CELL) });
+        const c = idx(cx, cy), o = oreShown(OF, c);
+        if (o && onScr((cx + 0.5) * CELL, (cy + 0.5) * CELL, 40, 40, 40)) list.push({ cx, cy, o, gem: gemShown(OF, c), key: viewDepth((cx + 0.5) * CELL, (cy + 0.5) * CELL) });
       }
       list.sort((a, b) => a.key - b.key);
       for (const r of list) { if (glRec) GLR.listDepth(r.key + 12); onHill(v, (r.cx + 0.5) * CELL, (r.cy + 0.5) * CELL, () => drawOre(v, r.cx, r.cy, r.o, r.gem)); }
@@ -1121,10 +1147,10 @@ function draw() {
     } else if (warp) {
       // (Only the chunks that show: the world box round a turned screen is about three times the screen.)
       const chunks = G.ground.chunks(sx, sy, sw, sh).filter((c) => { const b = c.box = warp.box(c); return b[2] > vx - 2 && b[0] < vx + VW + 2 && b[3] > vy - 2 && b[1] < vy + VH + 2; }).sort((a, b) => a.key - b.key);
-      ores = [];
+      ores = []; const OF = fogOre();
       for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
-        const c = idx(cx, cy), o = G.ore[c];
-        if (o && onScr((cx + 0.5) * CELL, (cy + 0.5) * CELL, 40, 40, 40)) ores.push({ cx, cy, o, gem: G.gem[c], key: viewDepth((cx + 0.5) * CELL, (cy + 0.5) * CELL) + 40 });
+        const c = idx(cx, cy), o = oreShown(OF, c);
+        if (o && onScr((cx + 0.5) * CELL, (cy + 0.5) * CELL, 40, 40, 40)) ores.push({ cx, cy, o, gem: gemShown(OF, c), key: viewDepth((cx + 0.5) * CELL, (cy + 0.5) * CELL) + 40 });
       }
       ores.sort((a, b) => a.key - b.key);
       const oreAt = (r) => onHill(v, (r.cx + 0.5) * CELL, (r.cy + 0.5) * CELL, () => drawOre(v, r.cx, r.cy, r.o, r.gem));
@@ -1143,9 +1169,10 @@ function draw() {
       occs = chunks.filter((c) => warp.fitOf(c).occ);
     } else {
       G.ground.draw(v, 't', sx, sy, sw, sh, sx, sy);
-      for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {   // ore
-        const c = idx(cx, cy), o = G.ore[c];
-        if (o && onScr((cx + 0.5) * CELL, (cy + 0.5) * CELL, 40, 40, 40)) drawOre(v, cx, cy, o, G.gem[c]);
+      const OF = fogOre();
+      for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {   // ore (dynamic fog: as last seen out of sight)
+        const c = idx(cx, cy), o = oreShown(OF, c);
+        if (o && onScr((cx + 0.5) * CELL, (cy + 0.5) * CELL, 40, 40, 40)) drawOre(v, cx, cy, o, gemShown(OF, c));
       }
       G.ground.draw(v, 'd', sx, sy, sw, sh, sx, sy);
     }
@@ -1240,6 +1267,7 @@ function draw() {
       ? onScr(fx.x, fx.y, 120, 100, 400) || onScr(fx.x2, fx.y2, 120, 100, 400) || onScr((fx.x + fx.x2) / 2, (fx.y + fx.y2) / 2, 120, 100, 400)
       : onScr(fx.x, fx.y, fx.type === 'bolt' ? 360 : 120, 100, 400);
     const ground = [], air = [], underDeck = [];
+    for (const g of fogGhosts()) if (inView(g)) ground.push(g);   // (dynamic fog: remembered enemy structures, as last seen)
     for (const e of G.entities) {
       if (!inView(e) || !visibleToPlayer(e) || shipsUnder.has(e)) continue;
       // Parked aircraft too, so they show on top of their Helipad or Airfield.
@@ -1384,8 +1412,10 @@ function draw() {
     glDepth(null);
     for (const e of ground) if (e.kind === 'bld' && e.type === 'ftur') { glDepth(e._key + 2); onHill(v, (e.cx + e.w / 2) * CELL, (e.cy + e.h / 2) * CELL, () => flameJet(v, e)); }
     // Shots, each moved up by the raised ground under it (look.js onHill).
+    const SHL = fogPlain() ? null : fogLive();
     for (const p0 of G.projectiles) {
       if (p0.delay > 0) continue;
+      if (SHL && !liveAtPos(SHL, p0.x, p0.y) && !(p0.team !== undefined && alliedSides(p0.team, G.me))) continue;   // (dynamic fog: shots in live sight, or our own)
       const gx = p0.gy !== undefined ? p0.gx : p0.kind === 'bomb' ? p0.tx : p0.x, gy = p0.gy !== undefined ? p0.gy : p0.kind === 'bomb' ? p0.ty : p0.y;
       glDepth(viewDepth(gx, gy) + 10);
       onHill(v, gx, gy, () => drawShot(p0));
@@ -1449,7 +1479,9 @@ function draw() {
     // the battle's effects are unchanged. Off without the flag.)
     let smokeK = 1, smokeI = 0;
     if (PERF_SMOKE) { let n = 0; for (const fx of G.effects) if (fx.type === 'smoke' && fx.t >= 0 && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1) n++; smokeK = Math.max(1, Math.ceil(n / PERF_SMOKE)); }
+    const FXL = fogPlain() ? null : fogLive();   // (dynamic fog: the battle's effects in live sight only; the player's own markers anywhere)
     for (const fx of DIAG.flags.nofx ? [] : G.effects) {   // (diag.js nofx: effects not drawn)
+      if (FXL && !FX_ANYWHERE[fx.type] && !(fx.onlyTeam !== undefined && alliedSides(fx.onlyTeam, G.me)) && !(fx.warnTeam !== undefined && alliedSides(fx.warnTeam, G.me)) && !liveAtPos(FXL, fx.x, fx.y)) continue;
       if (!(fx.t >= 0 && fx.type !== 'husk' && fx.type !== 'corpse' && fx.type !== 'fall' && fx.type !== 'ordAtk' && fx.type !== 'warn' && fx.x > x0 && fx.x < x1 && fx.y > y0 && fx.y < y1 && fxShows(fx))) continue;
       if (smokeK > 1 && fx.type === 'smoke' && (smokeI++ % smokeK)) continue;
       DP.nFx++;
@@ -1597,14 +1629,26 @@ function draw() {
       }
 
       // Shroud: black where the player has never looked, softened at the edges.
-      if (G.shroudDirty) {
-        G.shroudDirty = false;
-        const d = shroudImg.data;
-        let dark = 0;
-        for (let i = 0; i < NCELLS; i++) { if (G.seen[i]) d[i * 4 + 3] = 0; else { d[i * 4 + 3] = 255; dark++; } }
+      // (Dynamic fog, 2026-12-21: three levels, black where never looked, FOG_DIM over uncovered ground out of live sight,
+      // none in sight; each cell fades to its level over FOG_FADE s; straight there for a new battle or view (map view, watching).)
+      {
+        const now = performance.now(), jump = fogFor.g !== G || fogFor.s !== G.seen || !fogAt || now - fogAt > 1000;
+        fogFor.g = G; fogFor.s = G.seen;
+        const step = jump ? 255 : Math.max(1, Math.round(255 * (now - fogAt) / 1000 / FOG_FADE));
+        fogAt = now; G.shroudDirty = false;
+        const L = fogLive(), dim = Math.round(255 * FOG_DIM), d = shroudImg.data;
+        let dark = 0, changed = jump;
+        for (let i = 0; i < NCELLS; i++) {
+          const aim = !G.seen[i] ? 255 : L[i] ? 0 : dim, c = fogCur[i];
+          if (c !== aim) { const n = c < aim ? Math.min(aim, c + step) : Math.max(aim, c - step); fogCur[i] = n; d[i * 4 + 3] = n; changed = true; }
+          else if (jump) d[i * 4 + 3] = c;
+          if (fogCur[i]) dark++;
+        }
         shroudDark = dark;
-        sctx.putImageData(shroudImg, 0, 0);
-      shroudCanvas._ver = (shroudCanvas._ver || 0) + 1; shroudCanvas._own = true;   // (gl.js: changed, upload it again; a texture of its own)
+        if (changed) {
+          sctx.putImageData(shroudImg, 0, 0);
+          shroudCanvas._ver = (shroudCanvas._ver || 0) + 1; shroudCanvas._own = true;   // (gl.js: changed, upload it again; a texture of its own)
+        }
       }
       toWorld();
       v.imageSmoothingEnabled = true;
@@ -1859,7 +1903,8 @@ function draw() {
     if (radarIso()) { drawRadarIso(Wr, Hr); return; }
     rctx.imageSmoothingEnabled = false;
     rctx.drawImage(miniTerrain, 0, 0, Wr, Hr);
-    for (let i = 0; i < NCELLS; i++) if (G.ore[i] && G.seen[i]) { rctx.fillStyle = G.gem[i] ? '#a58cff' : '#c9a227'; rctx.fillRect(cellX(i) * k, cellY(i) * k, Math.ceil(k), Math.ceil(k)); }
+    const RO = fogOre();
+    for (let i = 0; i < NCELLS; i++) if (G.seen[i] && oreShown(RO, i)) { rctx.fillStyle = gemShown(RO, i) ? '#a58cff' : '#c9a227'; rctx.fillRect(cellX(i) * k, cellY(i) * k, Math.ceil(k), Math.ceil(k)); }
     if (G.wallN) for (let i = 0; i < NCELLS; i++) if (G.wall[i] && G.seen[i]) { rctx.fillStyle = WALL_BY_ID[G.wall[i]].gate ? '#d8b024' : '#9a9c98'; rctx.fillRect(cellX(i) * k, cellY(i) * k, Math.ceil(k), Math.ceil(k)); }
     for (const h of G.houses || []) {   // village houses: in the colours of the side holding one
       if (!h.alive || !houseSeen(h)) continue;
@@ -1867,8 +1912,8 @@ function draw() {
       rctx.fillRect(h.cx * k, h.cy * k, h.w * k, h.h * k);
     }
     const dot = Math.max(MM_DOT * DPR, k * 1.2), edge = Math.max(1, Math.round(DPR * 0.4));
-    for (const e of G.entities) {
-      if (!visibleToPlayer(e)) continue;
+    for (const e of G.entities.concat(fogGhosts())) {   // (dynamic fog: remembered structures too)
+      if (!e.ghost && !visibleToPlayer(e)) continue;
       if (e.kind === 'bld') { rctx.fillStyle = G.teams[e.team].pal.main; rctx.fillRect(e.cx * k, e.cy * k, e.w * k, e.h * k); }
     }
     for (const e of G.entities) {   // units over structures, each with a dark edge
@@ -1920,13 +1965,14 @@ function draw() {
     const f = radarFlat.getContext('2d');
     f.imageSmoothingEnabled = false;
     f.drawImage(miniTerrain, 0, 0);
-    for (let i = 0; i < NCELLS; i++) if (G.ore[i] && G.seen[i]) { f.fillStyle = G.gem[i] ? '#a58cff' : '#c9a227'; f.fillRect(cellX(i), cellY(i), 1, 1); }
+    const FO = fogOre();
+    for (let i = 0; i < NCELLS; i++) if (G.seen[i] && oreShown(FO, i)) { f.fillStyle = gemShown(FO, i) ? '#a58cff' : '#c9a227'; f.fillRect(cellX(i), cellY(i), 1, 1); }
     if (G.wallN) for (let i = 0; i < NCELLS; i++) if (G.wall[i] && G.seen[i]) { f.fillStyle = WALL_BY_ID[G.wall[i]].gate ? '#d8b024' : '#9a9c98'; f.fillRect(cellX(i), cellY(i), 1, 1); }
     for (const h of G.houses || []) {
       if (!h.alive || !houseSeen(h)) continue;
       f.fillStyle = h.n && G.teams[h.team] ? G.teams[h.team].pal.main : '#b9ab8e'; f.fillRect(h.cx, h.cy, h.w, h.h);
     }
-    for (const e of G.entities) if (e.kind === 'bld' && visibleToPlayer(e)) { f.fillStyle = G.teams[e.team].pal.main; f.fillRect(e.cx, e.cy, e.w, e.h); }
+    for (const e of G.entities.concat(fogGhosts())) if (e.kind === 'bld' && (e.ghost || visibleToPlayer(e))) { f.fillStyle = G.teams[e.team].pal.main; f.fillRect(e.cx, e.cy, e.w, e.h); }
     f.drawImage(shroudCanvas, 0, 0);
     // The glass: made once per size.
     if (!radarGlass || radarGlass.width !== Wr || radarGlass.height !== Hr) {
@@ -2010,6 +2056,15 @@ function draw() {
         d = rank = Math.max(0, Math.hypot(X - ex, Y - ey) - e.def.r * ik);
       }
       if (d <= slop && rank < bd) { bd = rank; best = e; }
+    }
+    // (dynamic fog: a remembered structure out of sight answers as the structure itself while it still stands, so an attack
+    // order on it goes; one since destroyed is not picked, and the tap is an order to the ground there)
+    for (const g of fogGhosts()) {
+      const e = G.byId.get(g.id);
+      if (!e || !e.alive) continue;
+      const [bx0, by0, bx1, by1] = bldBox(g);
+      const d = Math.hypot(Math.max(bx0 - X, 0, X - bx1), Math.max(by0 - Y, 0, Y - by1));
+      if (d <= slop && d + 4 < bd) { bd = d + 4; best = e; }
     }
     return best;
   }
@@ -2255,7 +2310,7 @@ function draw() {
       }
       // Ore Trucks alone, over ore you can see: they go to harvest that field (world.js commandMove).
       const oc = cellOfPos(Math.max(0, Math.min(WORLD - 1, w.x)), Math.max(0, Math.min(WORLD - 1, w.y)));
-      const harvest = mine.every((u) => u.def.harvester) && G.ore[oc] > 0 && G.seen[oc];
+      const harvest = mine.every((u) => u.def.harvester) && oreShown(fogOre(), oc) > 0 && G.seen[oc];
       return act(harvest ? 'harvest' : 'move', () => { commandMove(mine, w.x, w.y); Sound.ack(mine[0].cls); confirmMark('move', w.x, w.y); });
     }
     if (ord) return { cur: 'arrow', run: NOOP };   // (nothing selected: a right click orders nobody)

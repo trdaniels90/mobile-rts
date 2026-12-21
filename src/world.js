@@ -132,6 +132,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   }
   updatePower();
   revealAround();
+  G.mem = {}; G.oreMem = {}; fogRemember();
   if (typeof genWorld === 'function') genWorld();   // (rank.js: General Rank strikes, the prototype's abandoned vehicles)
   return G;
 }
@@ -2619,12 +2620,66 @@ function acquire(src, range, weapons, visible, favour) {
 }
 
 // Where attacking units head: the enemy Construction Yard, or failing that the nearest structure.
-// Each side only knows the enemy buildings on ground it has uncovered, in its own G.fog. Units sent to attack go after those alone, so attacking never finds
+// Each side only knows the enemy buildings it has seen (knownTo). Units sent to attack go after those alone, so attacking never finds
 // the enemy base: it has to be scouted first (the computer's scouting: see aiScout).
+// (Dynamic fog, 2026-12-21: a side knows the enemy buildings it remembers (fogMem: seen in live sight and not since found gone)
+// and those in its live sight now. A save from before it remembers what stood on its uncovered ground (fogRemember seeds that).)
 function knownTo(tid, b) {
+  const m = fogMemOf(tid);
+  if (m) return !!m[b.id] || bldLive(liveSight(tid), b);
   const grid = G.fog[tid];
   for (let y = b.cy; y < b.cy + b.h; y++) for (let x = b.cx; x < b.cx + b.w; x++) if (inMap(x, y) && grid[idx(x, y)]) return true;
   return false;
+}
+// DYNAMIC FOG OF WAR (owner's item 17, 2026-12-21, both modes; no classic option). Three states for each cell, per alliance:
+//   unexplored  G.fog[side] 0: black, nothing shown;
+//   explored    G.fog[side] 1, not in live sight: the ground dimmed (FOG_DIM), enemy buildings as last seen (G.mem), ore as last
+//               seen (G.oreMem), no enemy units, no shots or effects;
+//   in sight    liveSight(side): everything as it is.
+// The last-seen picture of an enemy building is a shallow copy taken while it is in sight (fogRemember, every 0.25 s with the
+// shroud timer). A building put up out of sight stays unknown; one destroyed out of sight stays remembered until its ground is
+// seen again. The same rules for the computer (knownTo, inViewOf, sideSees) and for what an online guest is sent (netcore).
+// Reconnaissance (Radar Sweep, Spy Plane, a shot from the fog) gives live sight for a while (G.sweeps, liveSight).
+const FOG_DIM = 0.4, FOG_FADE = 0.5, GLIMPSE_T = 2, SPY_SIGHT_T = 5;
+const fogMemOf = (side) => (G.mem ? G.mem[allyOf(side)] || (G.mem[allyOf(side)] = {}) : null);
+function bldLive(s, b) {
+  for (let y = b.cy; y < b.cy + b.h; y++) for (let x = b.cx; x < b.cx + b.w; x++) if (inMap(x, y) && s[idx(x, y)]) return true;
+  return false;
+}
+// What this device draws as live (dynamic fog): the player's live sight; their whole explored map on an online guest's copy
+// (the host sends only what is in live sight there), in map view and when watching.
+function viewLive() { return !G || G.remote || G.me < 0 || !G.fog || G.seen !== G.fog[G.me] ? G && G.seen : liveSight(G.me); }
+function fogClone(b) { const c = Object.assign({}, b); c.ghost = true; return c; }
+// Live sight for a while round a spot, for a side and its allies (a shot from the fog, a Spy Plane's pass).
+function glimpse(team, x, y, r, dur) {
+  if (G.remote) return;
+  (G.sweeps || (G.sweeps = [])).push({ team, x, y, r, until: G.t + dur });
+}
+function fogRemember() {
+  if (G.remote || !G.teams) return;
+  const seed = !G.mem;
+  if (seed) { G.mem = {}; G.oreMem = {}; }
+  if (!G.oreMem) G.oreMem = {};
+  const done = new Set();
+  for (const t of G.teams) {
+    if (!t || done.has(t.ally) || !G.fog[t.id]) continue;
+    done.add(t.ally);
+    const m = G.mem[t.ally] || (G.mem[t.ally] = {}), s = liveSight(t.id), f = G.fog[t.id];
+    let om = G.oreMem[t.ally];
+    if (!om) { om = G.oreMem[t.ally] = { ore: G.ore.slice(), gem: G.gem.slice() }; }
+    for (let c = 0; c < NCELLS; c++) if (s[c]) { om.ore[c] = G.ore[c]; om.gem[c] = G.gem[c]; }
+    for (const b of G.entities) {
+      if (!b.alive || b.kind !== 'bld' || !hostile(t.id, b.team)) continue;
+      if (seed) { for (let y = b.cy; y < b.cy + b.h && !m[b.id]; y++) for (let x = b.cx; x < b.cx + b.w; x++) if (inMap(x, y) && f[idx(x, y)]) { m[b.id] = fogClone(b); break; } }
+      if (bldLive(s, b) && !camoHidden(b, t.id)) m[b.id] = fogClone(b);
+    }
+    for (const id in m) {
+      const r = m[id];
+      if (!bldLive(s, r)) continue;
+      const b = G.byId.get(+id);
+      if (!b || !b.alive || camoHidden(b, t.id)) delete m[id];   // (gone, or hidden again: found out on looking)
+    }
+  }
 }
 // Camouflage (the Pillbox): hidden from the other side until an enemy ground unit comes within
 // CAMO_DETECT, or until it fires or is hit, and for CAMO_REVEAL seconds after. A hidden structure
@@ -2636,10 +2691,10 @@ const CAMO_DETECT = CELL * 3, CAMO_REVEAL = 4;
 // (also a unit under a Convoy Screen, rank.js: screenT, until it fires)
 const camoHidden = (b, viewer) => (b.kind === 'bld' ? !!b.def.camo : b.kind === 'unit' && (!!b.def.sub || b.screenT > G.t)) && !alliedSides(b.team, viewer) && !b.exposed;
 const targetable = (team, b) => knownTo(team, b) && !camoHidden(b, team);
-// WHAT A SIDE IS SHOWN (the visibility model, Round 3 section 3). Red Horizon has a shroud and no fog of war on top of it:
-// G.fog[side] marks the cells a side has uncovered and a cell never closes again (allies share one array). Everything standing
-// on uncovered ground is drawn, sent to an online guest and may be targeted, whether or not a unit of the side is looking at it
-// now; nothing on ground still covered is. On top of that: a camouflaged structure, a submerged Submarine and a unit under a
+// WHAT A SIDE IS SHOWN (the visibility model, Round 3 section 3; dynamic fog since 2026-12-21, see DYNAMIC FOG OF WAR above).
+// G.fog[side] marks the cells a side has uncovered and a cell never closes again (allies share one array). An enemy unit is shown
+// only in the side's live sight (liveSight); an enemy structure while the side remembers it (knownTo), as last seen. Nothing on
+// ground still covered is. (Until 2026-12-21 everything on uncovered ground was shown.) On top of that: a camouflaged structure, a submerged Submarine and a unit under a
 // Convoy Screen are hidden from the other side until `exposed` (camoHidden), and the crew inside a crewed post is never shown.
 // This is the one rule for the player's orders online (netcore fairTarget), Smart Area Attack (saaEligible), and what a
 // snapshot carries (netcore shown, which adds the one snapshot that takes a unit out of view).
@@ -2649,7 +2704,7 @@ function sideSees(side, e) {
   if (e.kind === 'unit' && e.inHouse && e.inHouse.kind === 'bld') return false;
   if (camoHidden(e, side)) return false;
   if (e.kind === 'bld') return knownTo(side, e);
-  return !!f[cellOfPos(Math.max(0, Math.min(WORLD - 1, e.x)), Math.max(0, Math.min(WORLD - 1, e.y)))];
+  return !!liveSight(side)[cellOfPos(Math.max(0, Math.min(WORLD - 1, e.x)), Math.max(0, Math.min(WORLD - 1, e.y)))];   // (units: live sight only)
 }
 // The win rule: production buildings keep a side in the fight, and so does a Mobile Construction Yard
 // still driving. Once a side has no production building left, the enemy knows where its Mobile
@@ -3321,7 +3376,7 @@ function guardReach(u) {
   return w && wRange(u, w) > sight ? wRange(u, w) : sight * 1.6;
 }
 // What a side has in view: there is no fog, only shroud, so anything on explored ground.
-const inViewOf = (side) => (e) => !!G.fog[side][cellOfPos(e.x, e.y)];
+const inViewOf = (side) => { const s = liveSight(side); return (e) => !!s[cellOfPos(Math.max(0, Math.min(WORLD - 1, e.x)), Math.max(0, Math.min(WORLD - 1, e.y)))]; };   // (dynamic fog: live sight)
 function setHunt(u) { u.order = { type: 'hunt' }; u.target = null; u.huntTarget = null; u.focus = null; u.resume = null; assignLane(u); }
 
 // ---------------------------------------------------------------------------
@@ -3495,6 +3550,9 @@ function fireWeapon(src, w, t, follow) {
   if (t && !G.remote && t.team !== undefined && hostile(src.team, t.team)) {
     const fog = G.fog[t.team];
     if (fog && !fog[cellOfPos(src.x, src.y)]) revealCircle(src.x / CELL, src.y / CELL, SHOT_REVEAL, fog);
+    if (fog && !liveSight(t.team)[cellOfPos(Math.max(0, Math.min(WORLD - 1, src.x)), Math.max(0, Math.min(WORLD - 1, src.y)))]) {   // (dynamic fog: a glimpse of the shooter, once per shooter a while)
+      if (!(src.glimT > G.t)) { src.glimT = G.t + GLIMPSE_T; glimpse(t.team, src.x, src.y, SHOT_REVEAL, GLIMPSE_T); }
+    }
   }
   if (src.type === 'mortar' && t && !G.remote) noteMortar(src, t);
   const m = muzzle(src, t);
@@ -6883,6 +6941,7 @@ function updateFlight(u, dt) {
   if (f.key === 'spy' && !f.done && past >= 0) {
     f.done = true;
     revealCircle(f.tx / CELL, f.ty / CELL, spyReveal(G.teams[u.team]), G.fog[u.team]);
+    glimpse(u.team, f.tx, f.ty, spyReveal(G.teams[u.team]), SPY_SIGHT_T);   // (dynamic fog: live sight there for a while)
   } else if (f.key === 'spy' && !f.done && past > -640 && spyReveal(G.teams[u.team]) > POWERS.spy.reveal) {
     revealCircle(u.x / CELL, u.y / CELL, 4, G.fog[u.team]);   // (Forward Observers: the run in)
   } else if (f.key === 'supply' && !f.done && past >= -8) {   // (a Supply Drop Pad's plane over its pad: income.js)
@@ -7306,7 +7365,7 @@ function updateResearchFx(dt) {
       }
     }
   }
-  if (G.sweeps && G.sweeps.length && G.sweeps[0].until <= G.t) G.sweeps = G.sweeps.filter((w) => w.until > G.t);
+  if (G.sweeps && G.sweeps.length && G.sweeps.some((w) => w.until <= G.t)) G.sweeps = G.sweeps.filter((w) => w.until > G.t);   // (glimpses of different lengths too)
 }
 // Sentinel Escort: a missile or rocket p closing on a friendly unit t within def.intercept.r of a Sentinel whose own reload
 // (cd s) is over is shot at: hit (chance) it bursts harmlessly. Each unit can be saved once every `lock` s whatever the number of
@@ -8202,7 +8261,7 @@ function update(dt) {
   if (DS) lapD('prod');
   const T = G.timers;
   if ((T.power -= dt) <= 0) { T.power = 0.5; updatePower(); }
-  if ((T.shroud -= dt) <= 0) { T.shroud = 0.25; revealAround(); }
+  if ((T.shroud -= dt) <= 0) { T.shroud = 0.25; revealAround(); fogRemember(); }
   if ((T.ore -= dt) <= 0) { T.ore = 2; growOre(); }
   // Each side thinks (aiThink) and sends out its groups (launchGroups) once a second, but the sides take turns
   // through the second instead of all in one step (in a 3 v 3 that one step stalled a phone for a tenth of a second).

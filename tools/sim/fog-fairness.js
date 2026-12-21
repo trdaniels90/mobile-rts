@@ -1,7 +1,9 @@
 // Fog of war and information fairness (Round 3, section 3). Headless, PASS or FAIL.   node tools/sim/fog-fairness.js <repo>
-// THE MODEL (world.js sideSees): Red Horizon has a shroud and no second, dynamic fog. G.fog[side] marks the ground a side has
-// uncovered; uncovered ground never closes again (allies share one array). Whatever stands on uncovered ground is drawn, is
-// sent to an online guest and may be targeted, whether or not a unit is looking at it now; nothing on covered ground is. On
+// THE MODEL (world.js sideSees; dynamic fog since 2026-12-21, owner's item 17: world.js DYNAMIC FOG OF WAR). G.fog[side] marks
+// the ground a side has uncovered; uncovered ground never closes again (allies share one array). An enemy unit is drawn, sent to
+// an online guest and may be targeted only while it is in the side's live sight (liveSight); an enemy structure while the side
+// remembers it (seen once, as last seen); nothing on covered ground is. (Until 2026-12-21 whatever stood on uncovered ground was
+// shown, whether or not anyone looked at it now: cases 2-3 and 4 checked that and were changed with the model.) On
 // top: a camouflaged structure, a submerged Submarine and a unit under a Convoy Screen are hidden from the other side until
 // they are exposed (camoHidden). This test does not change that model; it checks that every system uses the SAME answer:
 //   orders from a guest (netcore fairTarget), Smart Area Attack (saaEligible: picking, scoring, re-assignment), what a unit
@@ -28,21 +30,26 @@ r = J(run, `shroud(); const p = spot(0.25), a = mk('mtank', 0, 4, p); step(1.5);
   return { v, assigned: res.assigned, ref, ok: v.every((x) => !x.fog && same(x, false)) };`);
 if (!r.ok || r.assigned) console.log(JSON.stringify(r));
 ok(r.ok && r.assigned === 0 && r.ref.every(Boolean), `1 unexplored ground: three enemy vehicles there are not seen, not a fair target, not eligible for Smart Area Attack and not in the guest's snapshot; an area attack swept over them assigns ${r.assigned}; a guest's attack and area attack on them are refused with nothing changed`);
-// 2 and 3 Previously explored ground, nobody watching it now.
-r = J(run, `shroud(); const p = spot(0.25), q = spot(0.55), a = mk('mtank', 0, 4, p); const scout = mk('ltank', 0, 1, q)[0]; step(1.5); const lit = !!G.fog[0][cellOfPos(q.x, q.y)];
+// 2 and 3 Previously explored ground, nobody watching it now. (Dynamic fog: enemies arriving there are NOT shown. The spot is
+// picked where nothing of side 0, structures included, has it in sight once the scout is gone; before 2026-12-21 the test's spot
+// lay beside side 0's own Construction Yard, so it was watched.)
+r = J(run, `shroud(); const p = spot(0.25), a = mk('mtank', 0, 4, p); let q = null;
+  for (const k of [0.55, 0.6, 0.65, 0.7, 0.5, 0.45]) { const t = spot(k); if (G.entities.every((x) => !x.alive || x.team !== 0 || x === undefined || Math.hypot(x.x - t.x, x.y - t.y) > 13 * CELL)) { q = t; break; } }
+  const scout = mk('ltank', 0, 1, q)[0]; step(1.5); const lit = !!G.fog[0][cellOfPos(q.x, q.y)];
   scout.alive = false; G.entities = G.entities.filter((x) => x.alive); step(30);   // the scout is gone: nobody of side 0 within 10 cells for 30 s
-  const e = quiet(mk('scrapjaw', 1, 2, q)); const nearest = Math.round(Math.min(...a.map((u) => Math.hypot(u.x - q.x, u.y - q.y))) / CELL);
-  const v = e.map(views); const res = commandAreaAttack(a, e); commandStop(a); return { lit, nearest, v, assigned: res.assigned, ok: v.every((x) => x.fog && same(x, true)) };`);
-ok(r.lit && r.ok && r.assigned === 4, `2-3 ground uncovered earlier and not watched now (the scout died 30 s before; the nearest unit is ${r.nearest} cells away): enemies that arrive there ARE shown, on the screen, in the snapshot and to Smart Area Attack alike (${r.assigned} assigned). This is the game's model (a shroud that never closes, as in the Red Alert it pays homage to), not a leak: there is no "outside active observation" state for an explored cell`);
+  const e = quiet(mk('scrapjaw', 1, 2, q)); const nearest = Math.round(Math.min(...G.entities.filter((u) => u.alive && u.team === 0).map((u) => Math.hypot(u.x - q.x, u.y - q.y))) / CELL);
+  const v = e.map(views); const res = commandAreaAttack(a, e); commandStop(a); return { lit, nearest, v, assigned: res.assigned, ok: v.every((x) => x.fog && same(x, false)) };`);
+if (!r.ok || r.assigned) console.log(JSON.stringify(r));
+ok(r.lit && r.ok && r.assigned === 0, `2-3 ground uncovered earlier and not watched now (the scout died 30 s before; the nearest unit is ${r.nearest} cells away): enemies that arrive there are NOT shown: not on the screen, not in the snapshot, not a fair target and not for Smart Area Attack (${r.assigned} assigned). Dynamic fog: explored ground out of live sight shows the ground and remembered structures only`);
 // 4 Entering and leaving observation.
 r = J(run, `shroud(); const p = spot(0.25), a = mk('mtank', 0, 3, p); step(1.5); const edge = farSpot(); const e = quiet(mk('scrapjaw', 1, 1, edge))[0]; const log = [];
   const P = NetCore.peer(0, true); const send = () => { let got = null; NetCore.snapshots([P], (pp, s) => { got = s; }); return got; };
   send(); log.push(['hidden', views(e)]); const inP = { x: p.x + 90, y: p.y }; e.x = inP.x; e.y = inP.y; setGuard(e, e.x, e.y); e.order.hold = true; step(0.2);
   const s1 = send(); log.push(['in view', views(e)]); const res = commandAreaAttack(a, [e]); step(1); const on = a.filter((u) => u.order.area && u.order.target === e).length;
   e.x = edge.x; e.y = edge.y; setGuard(e, e.x, e.y); e.order.hold = true; const s2 = send(), s3 = send(); step(1.5); log.push(['hidden again', views(e)]);
-  return { log, on, first: !!(s1.e && s1.e[e.id]), last: !!(s2.e && s2.e[e.id]), then: !!(s3.e && s3.e[e.id]), after: a.map((u) => u.order.type + (u.order.target === e ? '!' : '')).join(), eng: Object.keys(G.saa || {}).length, tgt: a.some((u) => u.target === e) };`);
+  return { log, on, first: !!(s1.e && s1.e[e.id]), last: !!(s2.r && s2.r.includes(e.id)), then: !!(s3.e && s3.e[e.id]) || !!(s3.r && s3.r.includes(e.id)), after: a.map((u) => u.order.type + (u.order.target === e ? '!' : '')).join(), eng: Object.keys(G.saa || {}).length, tgt: a.some((u) => u.target === e) };`);
 ok(same(r.log[0][1], false) && same(r.log[1][1], true) && same(r.log[2][1], false) && r.on === 3 && r.first && r.last && !r.then && r.after === 'guard,guard,guard' && !r.tgt,
-  `4 entering and leaving: hidden -> every view false; walks onto uncovered ground -> every view true, ${r.on} tanks given it by an area attack; back under the shroud -> every view false again, the guest gets the one snapshot that takes it out of view and then nothing, and the engagement ends (orders ${r.after}): nobody follows it into ground the side cannot see`);
+  `4 entering and leaving: hidden -> every view false; walks onto uncovered ground -> every view true, ${r.on} tanks given it by an area attack; back under the shroud -> every view false again, the guest's copy has it taken off (dynamic fog: off their copy out of live sight) and then nothing, and the engagement ends (orders ${r.after}): nobody follows it into ground the side cannot see`);
 // 5 A camouflaged Rebel emplacement on uncovered ground, not detected.
 r = J(run, `fresh(); me = G.teams[0]; cy0 = buildingsOf(0)[0]; cy1 = buildingsOf(1)[0]; for (const f of G.fog) f.fill(1); const p = spot(0.3), c = cellOfPos(p.x + 420, p.y);
   const b = addBuilding('remp', G.teams[1], cellX(c), cellY(c)); b.buildT = 1; b.hp = b.maxHp = 1e7; b.revealT = 0; b.exposed = false; const a = mk('mtank', 0, 4, p); for (const u of a) u.hp = u.maxHp = 1e7;

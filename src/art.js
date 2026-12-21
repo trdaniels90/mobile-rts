@@ -2614,7 +2614,7 @@ function nightLights(vx, vy, vw, vh, night) {
   for (const b of G.bolts || []) add(b.x, b.y, 50, Math.min(1, b.t / 3), true);
   // Ore trucks' headlights: two pools of light on the ground ahead of the cab (the beams' lamps: navLights)
   for (const u of G.entities) {
-    if (!u.alive || !u.def.harvester || u.inHouse || !(alliedSides(u.team, G.me) || G.seen[cellOfPos(u.x, u.y)])) continue;
+    if (!u.alive || !u.def.harvester || u.inHouse || !(alliedSides(u.team, G.me) || viewLive()[cellOfPos(u.x, u.y)])) continue;   // (dynamic fog: live)
     const c = Math.cos(u.face), s = Math.sin(u.face);
     add(u.x + c * 17, u.y + s * 17, 16, 0.9, true); add(u.x + c * 30, u.y + s * 30, 24, 0.75, true);
   }
