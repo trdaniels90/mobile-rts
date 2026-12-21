@@ -15,6 +15,7 @@ if (process.argv.includes('--one')) {   // (a single game in this process: --one
   const ctx = require(root + '/server/headless.js').load(), run = (s) => vm.runInContext(s, ctx);
   const t0 = Date.now();
   const res = JSON.parse(run(`(() => {
+    clockFix = 0;   // (path finding's time budget stood still: the same battle on every machine and under any load, world.js clockFix)
     let s = ${+seed}; Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     newWorld(${JSON.stringify(fA)}, ${JSON.stringify(diff)}, ${+seed}, 0, false, ${JSON.stringify(map)}, [{ faction: ${JSON.stringify(fA)}, ally: 0, ai: true, diff: ${JSON.stringify(diff)} }, { faction: ${JSON.stringify(fB)}, ally: 1, ai: true, diff: ${JSON.stringify(diff)} }]);
     for (const t of G.teams) { t.isAI = true; t.auto = true; }

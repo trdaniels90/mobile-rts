@@ -15,13 +15,14 @@
 //   8 shots and sounds of a hidden fight: none to the guest (positive control: they exist on the host and go to the side there);
 //   9 houses, walls and ore: as last seen (single player memory and the guest's snapshots, a reconnect included);
 //  10 saves keep it all (memory, walls, waiting marks; an order's target is still the memory's own record);
-//  11 spectators and a beaten player watching: everything, as before.
+//  11 spectators and a beaten player watching: everything, as before;
+//  12 allies share one memory (and a reconnecting guest is sent it); a save from before R2 loads, runs and learns.
 const vm = require('vm'), path = require('path');
 const root = path.resolve(process.argv[2] || '.');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const load = (seed, sides) => {
   const ctx = require(root + '/server/headless.js').load(), run = (s) => vm.runInContext(s, ctx);
-  run(`var reseed = (s) => { Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }; reseed(${seed || 7});
+  run(`clockFix = 0; var reseed = (s) => { Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }; reseed(${seed || 7});
     newWorld('allies', 'normal', 9, 0, false, ${sides ? "'village'" : 'undefined'}, ${sides ? JSON.stringify(sides) : 'undefined'});
     G.me = 0; for (const t of G.teams) { t.isAI = false; t.auto = false; t.credits = 50000; }
     for (const u of G.entities) if (u.kind === 'unit') u.alive = false; G.entities = G.entities.filter((e) => e.alive);
@@ -219,6 +220,26 @@ const J = (run, s) => JSON.parse(run(`JSON.stringify(${s})`));
     var S = NetCore.peer(0, true); S.all = true; S.watch = true; var W = NetCore.peer(0, true); W.watch = true; var o = {}; NetCore.snapshots([S, W], (P, s) => { o[P === S ? 's' : 'w'] = s; }); NetCore.hosting = false; 0`);
   ok(J(run, '!!(o.s.e[tg.id] && o.s.e[u1.id])'), 'a spectator (or a replay\'s recorder) is sent everything');
   ok(J(run, '!!(o.w.e[tg.id] && o.w.e[u1.id])'), 'a beaten player watching is sent everything');
+}
+
+// 12 Allies share one memory; a reconnecting guest is sent it; a save from before R2 (no memory of walls, no marks waiting, no
+// aftermath bits) loads and learns.
+{
+  const run = load(47, [{ faction: 'allies', ally: 0 }, { faction: 'soviets', ally: 1 }, { faction: 'rebels', ally: 0 }]);
+  run(`var tg = put1('power', 6); var cy2 = buildingsOf(2).find((b) => b.type === 'cy');
+    var sc = tough(addUnit('rifle', G.teams[2], tg.x, tg.y + 60)); setGuard(sc, sc.x, sc.y); step(0.5);
+    var seen0 = bldLive(liveSight(0), tg), memAl = !!G.mem[G.teams[0].ally][tg.id]; sc.x = cy2.x; sc.y = cy2.y + 60; setGuard(sc, sc.x, sc.y); step(0.5);
+    kill(tg, null); step(0.5);
+    NetCore.hosting = true; var Q = NetCore.peer(0, true), q = null; NetCore.snapshots([Q], (P, s) => { q = s; }); NetCore.hosting = false;
+    var sentRec = q.e && q.e[tg.id], kn = knownStructures(0).some((b) => b.id === tg.id); 0`);
+  ok(J(run, 'memAl') && J(run, 'kn'), `allies share one memory: a structure seen by an ally's soldier is known to the other side of the alliance (${J(run, 'memAl')}, it shares the ally's sight: ${J(run, 'seen0')}), and stays known once destroyed out of sight (${J(run, 'kn')})`);
+  ok(J(run, '!!sentRec'), 'a guest reconnecting (a fresh copy) is sent it as remembered, though it was destroyed since');
+  run(`G.markWait = G.markWait || []; for (let i = 0; i < 3; i++) kill(mk('mtank', 1, cy0.x + 90 + i * 20, cy0.y + 90), null, 'HE'); step(0.3); var amN = (G.aftermath || []).filter((a) => typeof a.sa === 'number').length;
+    var fz = JSON.parse(SaveGame.freeze(G)); var stripped = 0;
+    const walk = (o) => { if (!o || typeof o !== 'object') return; for (const k of ['wallMem', 'markWait']) if (k in o) { delete o[k]; stripped++; } if ('sa' in o && typeof o.sa === 'number') { delete o.sa; stripped++; } for (const v of Object.values(o)) walk(v); };
+    walk(fz); var g = SaveGame.revive(JSON.stringify(fz), MAP); var G0 = G; G = g; var err = null; try { liveSightOf = { G: null, t: -1, m: {} }; fogRemember(); for (let i = 0; i < 60; i++) update(1 / 30); } catch (e) { err = String(e); }
+    var wm = !!(G.wallMem && G.wallMem[G.teams[0].ally]), memKept = !!G.mem[G.teams[0].ally][tg.id]; G = G0; 0`);
+  ok(J(run, 'stripped') >= 3 && J(run, 'amN') > 0 && J(run, 'err') === null && J(run, 'wm') && J(run, 'memKept'), `a save from before R2 (${J(run, 'stripped')} new fields taken out: the wall memory, the marks waiting and ${J(run, 'amN')} aftermath items' bits) loads, runs and learns its wall memory; the structures it remembered stay (${J(run, 'err')})`);
 }
 
 console.log(fails ? `FAIL (${fails})` : 'PASS');
