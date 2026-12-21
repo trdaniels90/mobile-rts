@@ -4511,6 +4511,9 @@ function bountyText(side, x, y, n) {
 const KILL_BOUNTY = 0.1;   // share of a destroyed unit's or building's cost paid to the side that destroyed it
 function kill(e, attacker, wh, from) {
   if (e.inHouse) leaveHouse(e);   // (falls in the doorway)
+  // (R2: every side's live sight taken while the one dying still sees, so its marks count as seen by its own side and by those
+  // watching: aftermath.js a.sa, netcore ev._sa; the cache holds it for this 0.25 s window)
+  if (G.mem && !G.remote && G.teams) for (const t of G.teams) if (t) liveSight(t.id);
   e.alive = false;
   if (e.kind === 'bld' && e.type === 'refinery') ptRefinery(e, attacker);   // (the playtest record, rank.js)
   if (e.flight && e.flight.strike) casLost(e);   // (a Close Air Support plane shot down)

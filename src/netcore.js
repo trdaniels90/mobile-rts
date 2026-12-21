@@ -160,16 +160,16 @@ const NetCore = (() => {
     if (near.length) s.fx = near.map(pack);
     // Sounds and shakes where seen; announcer lines for this player only.
     // (R2: marks on the ground (what a death leaves, scorch, craters, dug ones too, rubble, wrecks baked in, foundations) go when
-    // their spot is in this player's live sight; one made out of sight waits in P.markWait and goes once they look there, so a
+    // their spot is in this player's live sight, or their side saw the spot as it was made (ev._sa); one made out of sight waits in P.markWait and goes once they look there, so a
     // fight they never saw is not told by its marks. Each goes once; an aftermath item keeps its own birth time and life, and one
     // already over by then is dropped on arrival (aftermath.js amPut).)
-    const decalAt = (v) => { const a = v[2]; let x = a[1], y = a[2]; if ((v[1] === 'bibDecal' || v[1] === 'rubble') && typeof a[3] === 'number') { x += a[3] / 2; y += a[4] / 2; } return [x, y]; };
+    const decalAt = decalXY, saw = (v) => typeof v._sa === 'number' && !!(v._sa & (1 << (allyOf(P.side) & 31)));
     const MW = P.markWait || (P.markWait = []);
     const mine = [];
     if (MW.length && !P.all) { let j = 0; for (const v of MW) { if (seen(...decalAt(v))) mine.push(v); else MW[j++] = v; } MW.length = j; }
     for (const v of ev) {
       const ok = v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : v[0] === 'c' ? !P.all && v[4] === P.side
-        : v[0] === 'd' ? (P.all || seen(...decalAt(v)) || (MW.push(v), false)) : true;   // (no announcer for a spectator or replay)
+        : v[0] === 'd' ? (P.all || saw(v) || seen(...decalAt(v)) || (MW.push(v), false)) : true;   // (no announcer for a spectator or replay)
       if (ok) mine.push(v);
     }
     if (MW.length > MARK_WAIT) MW.splice(0, MW.length - MARK_WAIT);
@@ -272,6 +272,7 @@ const NetCore = (() => {
   // recorder (a peer with `times`) writes them as `et`, so a replay plays each sound at its moment, not all at its snapshot.
   const queueEv = (ev) => { if (hosting && G && !G.inFx && events.length < 400) { ev._t = G.t; events.push(ev); } };
   const KEEP_MARKS = 8000, MARK_WAIT = 4000;   // (MARK_WAIT: marks held for a player until they look there, the newest so many)
+  const decalXY = (v) => { const a = v[2]; let x = a[1], y = a[2]; if ((v[1] === 'bibDecal' || v[1] === 'rubble') && typeof a[3] === 'number') { x += a[3] / 2; y += a[4] / 2; } return [x, y]; };
   const DECALS = ['scorch', 'crater', 'rubble', 'bakeWreck', 'bibDecal', 'padDecal', 'amSpawn'];   // (amSpawn: aftermath.js, the host's candidates for what a death leaves)
   const ORIG = {};
   const root = typeof window !== 'undefined' ? window : globalThis;
@@ -280,6 +281,9 @@ const NetCore = (() => {
     root[n] = function (...a) {
       if (hosting) {
         const ev = ['d', n, a.map((v) => (v === G.tctx ? { $c: 't' } : v === G.dctx ? { $c: 'd' } : pack(v)))];
+        // (R2: the alliances that see the spot as the mark is made, a bit each (world.js fogSeenBits): a death is seen by those
+        // watching it, though the one that died was their only eyes there; the rest get the mark once they look there)
+        if (typeof fogSeenBits === 'function') { const [x, y] = decalXY(ev); if (typeof x === 'number' && typeof y === 'number') { const b = fogSeenBits(x, y); if (b !== null) ev._sa = b; } }
         queueEv(ev);
         // The game server keeps the marks of a co-op battle (G.keepMarks, saved with it), so phones continuing it get its
         // scars back (server.js sends them with 'marks'); the newest KEEP_MARKS, about 60 B each.

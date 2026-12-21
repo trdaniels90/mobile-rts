@@ -164,7 +164,11 @@ const { chromium } = require('playwright');
     const made = [];
     for (const p of spots) {
       if (made.length >= 3) break;
-      const w = run(`(() => { const u = addUnit('mtank', G.teams[${sa}], ${p.x}, ${p.y}); const x = u.x, y = u.y, t = G.t, f = +u.face.toFixed(3); kill(u, null);
+      // (Dynamic fog R2: a mark goes to a player whose side sees its spot as it is made, or once they look there. So the tank lives
+      // a moment first (its owner sees it, as any unit's owner does) and B has a soldier watching beside the spot.)
+      const pre = run(`(() => { const u = addUnit('mtank', G.teams[${sa}], ${p.x}, ${p.y}); u.order.hold = true; const q = cellCenter(nearestFreeCell(cellOfPos(${p.x}, ${p.y} + 2 * CELL), 4)); const o = addUnit('rifle', G.teams[${sb}], q.x, q.y); o.hp = o.maxHp = 1e6; o.cstance = 'holdfire'; setGuard(o, o.x, o.y); u.cstance = 'holdfire'; return [u.id, o.id]; })()`);
+      await wait(700);
+      const w = run(`(() => { const u = G.byId.get(${pre[0]}); const x = u.x, y = u.y, t = G.t, f = +u.face.toFixed(3); kill(u, null);
         const a = (G.aftermath || []).find((a) => a.k === 'wreck' && a.t0 === t && Math.hypot(a.x - x, a.y - y) < 1);
         return { tried: 1, t, x, y, w: a ? { x: a.x, y: a.y, t0: a.t0, life: a.life, ty: a.ty, face: a.face, f } : null }; })()`);
       if (w.w) made.push(w);
