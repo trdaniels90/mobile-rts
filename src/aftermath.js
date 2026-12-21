@@ -201,6 +201,7 @@ function amPut(k, x, y, t0, roll, d) {
   for (let i = 0, m = amCount(k, x, y); i < 8 && m.all >= capG; i++, m = amCount(k, x, y)) amRetire(m.oldAll);
   const a = Object.assign({ k, x, y, t0, life }, d);
   delete a.p; delete a.lr; delete a.life; a.life = life;
+  if (typeof fogSeenBits === 'function') { const sb = fogSeenBits(x, y); if (sb !== null) a.sa = sb; }   // (R2: the alliances that see it made; others once they look: world.js fogRemember)
   const all = amList(), I = amIndex();
   all.push(a); I.n = all.length; amIdxAdd(I, a);
   if (all.length > AM_HARD) amSweep();   // (the list itself never grows past this between sweeps)
@@ -471,10 +472,14 @@ function amDraw(v, x0, y0, x1, y1, shows, put, dep) {
   const fast = !!(dep && v._shear && typeof GLR === 'object' && GLR && GLR.opt.am && typeof LOOK === 'object' && LOOK.hills);
   if (fast && !LIFT_V) LIFT_V = fromView(0, -1);
   let n = 0;
+  // (R2, dynamic fog: on this device's own battle (not a guest's copy, the host chose what it sent), an item made out of the
+  // player's sight shows once their side has had it in live sight: a.sa, world.js fogRemember. Items from before R2 have no a.sa.)
+  const fb = !G.remote && G.mem && G.me >= 0 && G.fog && G.seen === G.fog[G.me] ? 1 << (allyOf(G.me) & 31) : 0;
   for (let pass = 0; pass < 2; pass++) for (const a of L) {
     if (!AM_FLAT[a.k] !== !!pass) continue;
     if (a.x < x0 || a.x > x1 || a.y < y0 || a.y > y1 || !shows(a.x, a.y)) continue;
     if (!G.seen[cellOfPos(a.x, a.y)]) continue;   // under the shroud: never shown (or made)
+    if (fb && a.sa !== undefined && !(a.sa & fb)) continue;   // (R2: made out of sight, not looked at since)
     const age = G.t - a.t0, left = a.t0 + a.life - G.t;
     if (age < 0 || left <= 0) continue;
     const p = amPic(a);

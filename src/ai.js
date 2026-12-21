@@ -51,7 +51,7 @@ function aiNextStructure(team, c, slot = 'structure') {
   // Normal and Hard: one AA site from 2:00 (up by about 2:30) whether or not it has seen aircraft (beside the
   // Construction Yard), and a second as soon as enemy aircraft turn up. These come before anything else.
   const A = aiOf(team);
-  if (enemyUnitsOf(team.id).some((u) => u.cls === 'air' && !u.def.scripted)) team.sawAir = true;
+  if (enemyUnitsOf(team.id).some((u) => u.cls === 'air' && !u.def.scripted && sideSees(team.id, u))) team.sawAir = true;   // (R2: aircraft it has seen)
   if (A.adapt && available(team, aa) && n(aa) < (team.sawAir ? 2 : G.t >= 120 ? 1 : 0)) { const r = take(aa); if (r) return r; }
   // An Outpost with no refinery beside it yet comes first: that is what it was sent out for.
   const outpostRef = aiOutpostForRefinery(team);
@@ -61,7 +61,7 @@ function aiNextStructure(team, c, slot = 'structure') {
   }
   // How many defences it may have depends on the difficulty; more AA once the enemy flies.
   const capMain = Math.round(A.defMax * 0.6), capInf = A.defMax - capMain;
-  const enemyAir = enemyUnitsOf(team.id).filter((u) => u.cls === 'air' && !u.def.scripted).length;
+  const enemyAir = aiSeenCount(team, 'air', enemyUnitsOf(team.id).filter((u) => u.cls === 'air' && !u.def.scripted && sideSees(team.id, u)).length);   // (R2: as many as it has seen lately)
   if (enemyAir) team.sawAir = true;
   const aaWant = team.sawAir ? Math.min(A.aaMax, A.aa + Math.ceil(enemyAir / 2)) : A.aa;
   const fast = A.econ.fast;   // Normal and Hard: the second refinery straight after the Barracks
@@ -359,7 +359,7 @@ function aiEvac(team, mcvs) {
   const allies = alliesOf(team).filter((o) => aiAllyYard(o));
   if (!allies.length) return;
   const hit = aiYards(team).some((b) => b.hp < b.maxHp * 0.5 && G.t - (b.hitT || -99) < EVAC_HIT);
-  const foes = enemyUnitsOf(team.id).filter((u) => !isAirborne(u) && Math.hypot(u.x - home.x, u.y - home.y) < EVAC_NEAR * CELL).length;
+  const foes = enemyUnitsOf(team.id).filter((u) => !isAirborne(u) && sideSees(team.id, u) && Math.hypot(u.x - home.x, u.y - home.y) < EVAC_NEAR * CELL).length;   // (R2: those it sees)
   if (!hit && !(team.peakB >= 5 && n <= team.peakB * EVAC_LEFT && foes >= EVAC_FOES)) return;
   const block = (why) => { team.evacBlk = team.evacBlk || {}; if (!team.evacBlk[why]) { team.evacBlk[why] = 1; aiLog(team, 'escape blocked', { why }); } };
   if (!available(team, 'mcv')) { block('no factory'); return; }   // (an MCV needs a War Factory and a Service Depot)
@@ -427,7 +427,7 @@ function aiOpenSite(walk, cx, cy) {
 // The richest ore field on its own half, 20 cells or more from its start, with no yard of its own or known enemy building near.
 function aiExpandField(team) {
   const home = team.start, foe = enemyOf(team).start, yards = aiYards(team);
-  const theirs = enemyBuildingsOf(team.id).filter((b) => knownTo(team.id, b));
+  const theirs = knownStructures(team.id);   // (R2: as it knows them)
   // Only fields its units can drive to from the main base (not across a lake or behind cliffs and trees), by a road no more than
   // twice as long as the straight line (+20 cells): a base on an island or in a pocket could never send its army out.
   const main = aiMainYard(team);
@@ -467,7 +467,7 @@ const FWD_DIST = 35, FWD_GUNS = 6;
 function aiForwardSpot(team) {
   const yard = aiMainYard(team);
   if (!yard) return null;
-  const theirs = enemyBuildingsOf(team.id).filter((b) => targetable(team.id, b));
+  const theirs = knownStructures(team.id);   // (R2: as it knows them)
   if (!theirs.length) return null;
   const home = team.start, near = theirs.reduce((a, b) => (Math.hypot(a.cx - home.cx, a.cy - home.cy) <= Math.hypot(b.cx - home.cx, b.cy - home.cy) ? a : b));
   const guns = theirs.filter((b) => b.def.weapon && !b.def.antiAir);
@@ -618,6 +618,13 @@ function aiRouteNext(team, n, take) {
   if (sp && Math.abs(sp.way - want) <= (G.t < AI_ROUTE.late ? 0.08 : 0.2)) return take('route');   // (near the share of the way it wants: else its units go further first)
   return null;
 }
+// How many of a kind of enemy unit the computer has seen at once lately (R2: it counts only what it sees; the most for AI_SEEN_T s).
+const AI_SEEN_T = 120;
+function aiSeenCount(team, k, n) {
+  const S = team.aiSeen || (team.aiSeen = {}), r = S[k];
+  if (!r || n >= r.n || G.t - r.t > AI_SEEN_T) S[k] = { n, t: G.t };
+  return S[k].n;
+}
 function aiRouteTrail(team) {
   const A = team.routeAi || (team.routeAi = { trail: [], at: 0, sent: 0 });
   if (G.t < A.at) return A;
@@ -639,7 +646,7 @@ function aiRouteSpot(team) {
   const home = aiRouteHome(team) || buildingsOf(team.id).find((b) => b.type === 'cy');
   if (!foe || !home) return null;
   const far = Math.max(1, Math.hypot(foe.cx - st.cx, foe.cy - st.cy));
-  const theirs = G.entities.filter((b) => b.alive && b.kind === 'bld' && hostile(b.team, team.id) && knownTo(team.id, b));   // (dynamic fog: what it remembers)
+  const theirs = knownStructures(team.id);   // (dynamic fog: what it remembers, R2: as remembered)
   let best = null, bs = -Infinity;
   for (const [px, py] of A.trail) {
     if (Math.hypot(px - home.cx, py - home.cy) < AI_ROUTE.gap) continue;
@@ -733,7 +740,7 @@ function aiCasTarget(team) {
   }
   if (best) return { x: best.x, y: best.y };
   if (casPlanes(team) < 2) return null;
-  const theirs = buildingsOf(enemyOf(team).id).filter((b) => targetable(team.id, b) && casSafe(team, b));
+  const theirs = knownStructures(team.id, enemyOf(team).id).filter((b) => casSafe(team, b));
   let bb = null; bn = 1;
   for (const b of theirs) {
     const n = theirs.filter((o) => Math.hypot(o.x - b.x, o.y - b.y) < POWERS.cas.r).length;
@@ -742,7 +749,7 @@ function aiCasTarget(team) {
   return bb && { x: bb.x, y: bb.y };
 }
 function aiPowerTarget(team, cluster) {
-  const theirs = buildingsOf(enemyOf(team).id).filter((b) => targetable(team.id, b));
+  const theirs = knownStructures(team.id, enemyOf(team).id);
   if (!theirs.length) return null;
   if (!cluster) {
     const econ = theirs.filter((b) => b.type === 'refinery' || b.type === 'power' || b.type === 'apower');
@@ -862,7 +869,7 @@ function aiLiftSolo(team) {
   const outlying = (e) => { const y = yardOf(e.team); return !y || dist(e, y) > CELL * 18; };
   if (L.eco) {
     const seen = inViewOf(team.id);
-    for (const b of enemyBuildingsOf(team.id)) if (['refinery', 'power', 'apower', 'outpost'].includes(b.type) && targetable(team.id, b)) picks.push([b, outlying(b) ? LIFT_OUT_W : 1]);
+    for (const b of knownStructures(team.id)) if (['refinery', 'power', 'apower', 'outpost'].includes(b.type)) picks.push([b, outlying(b) ? LIFT_OUT_W : 1]);
     for (const u of enemyUnitsOf(team.id)) if (u.def.harvester && seen(u) && outlying(u)) picks.push([u, LIFT_OUT_W]);
   }
   const total = picks.reduce((s, p) => s + p[1], 0);
@@ -950,7 +957,7 @@ function aiApcs(team) {
       const fog = inViewOf(team.id);   // (dynamic fog: live sight)
       const near = a.hp < a.maxHp * 0.5 || (a.target && a.target.alive) || G.t - (a.hitT || -99) < 2 ||
         enemyUnitsOf(team.id).some((e) => e.cls !== 'air' && fog(e) && Math.hypot(e.x - a.x, e.y - a.y) < APC_UNLOAD_R * CELL) ||
-        enemyBuildingsOf(team.id).some((b) => targetable(team.id, b) && distTo(a, b) < APC_UNLOAD_R * CELL);
+        knownStructures(team.id).some((b) => distTo(a, b) < APC_UNLOAD_R * CELL);
       if (near) { commandUnload([a]); a.apcBack = true; }
       continue;
     }
@@ -972,7 +979,7 @@ function aiApcs(team) {
 const ENG_RAID_FROM = 0.6, ENG_RAID_GAP = 150, ENG_RAID_ENGS = 2;
 const ENG_VALUE = { cy: 6, factory: 5, tech: 5, airfield: 4, refinery: 4, helipad: 3, barracks: 3, dome: 3, depot: 2.5, apower: 2.5, power: 2, outpost: 3 };
 function aiEngTarget(team, from) {
-  const theirs = enemyBuildingsOf(team.id).filter((b) => targetable(team.id, b) && b.buildT >= 1 && b.sellT <= 0);
+  const theirs = knownStructures(team.id).filter((b) => b.buildT >= 1 && b.sellT <= 0);
   if (!theirs.length) return null;
   const guns = theirs.filter((b) => b.def.weapon && !b.def.antiAir), fog = inViewOf(team.id);   // (dynamic fog: live sight)
   const foes = enemyUnitsOf(team.id).filter((e) => e.cls !== 'air' && e.def.weapon && fog(e));
@@ -1003,7 +1010,7 @@ function aiEngRaid(team) {
   // Engineers out in the field (not at home, not on a job): the nearest enemy structure they can take.
   for (const u of engs) {
     if (u.order.type === 'engineer' || u.order.type === 'board' || atHome(team, u, 25)) continue;
-    const t = enemyBuildingsOf(team.id).filter((b) => engineerJob(u, b) && targetable(team.id, b) && distTo(u, b) < CELL * 15).sort((a, b) => distTo(u, a) - distTo(u, b))[0];
+    const t = knownStructures(team.id).filter((b) => engineerJob(u, b) && distTo(u, b) < CELL * 15).sort((a, b) => distTo(u, a) - distTo(u, b))[0];
     if (t) commandEngineer([u], t);
     // Idle away from home (trained at a second base's Barracks, or left over from a raid): it walks home, where raids
     // load (before, it stood there uncounted and the computer trained Engineer after Engineer).
@@ -1040,7 +1047,7 @@ function aiEngRaid(team) {
         if (u.cls !== 'inf' || Math.hypot(u.x - apc.x, u.y - apc.y) > CELL * 6) continue;
         u.raidCrew = false;
         if (u.def.engineer) {
-          const t = engineerJob(u, tgt) ? tgt : enemyBuildingsOf(team.id).filter((b) => engineerJob(u, b) && targetable(team.id, b)).sort((a, b) => distTo(u, a) - distTo(u, b))[0];
+          const t = engineerJob(u, tgt) ? tgt : knownStructures(team.id).filter((b) => engineerJob(u, b)).sort((a, b) => distTo(u, a) - distTo(u, b))[0];
           if (t) commandEngineer([u], t);
         } else if (u.order.type === 'guard' || u.order.type === 'hunt') { if (tgt && tgt.alive && hostile(team.id, tgt.team)) commandAttack([u], tgt); else setHunt(u); }
       }
@@ -1469,7 +1476,7 @@ function aiFleet(team, c, money, capped) {
     aiIsleRun(team, c);
     aiFerry(team);
   }
-  const foeShips = enemyUnitsOf(team.id).filter((u) => u.def.naval && !camoHidden(u, team.id)).length;
+  const foeShips = aiSeenCount(team, 'ships', enemyUnitsOf(team.id).filter((u) => u.def.naval && !camoHidden(u, team.id) && sideSees(team.id, u)).length);   // (R2: as many as it has seen lately)
   // (The big navy is not held back by the land army's cap: on Twin Isles the sea is the battlefield.)
   if ((!capped || big) && money > 700 && !(team.queues.naval || []).length && fleet.length < want + Math.min(3, foeShips)) {
     const pick = team.faction === 'soviets' ? 'sub' : Math.random() < (big ? 0.75 : foeShips ? 0.6 : 0.4) ? 'destroyer' : 'gunboat';
@@ -1638,7 +1645,7 @@ const ISLE_FROM = 420, ISLE_RETRY = 300, ISLE_MAX = 1, ISLE_BOARD_WAIT = 45, ISL
 // the enemy's start is better.
 function aiIsleField(team) {
   const P = team.naval, land = aiLandmass(), home = land[idx(team.start.cx, team.start.cy)];
-  const theirs = enemyBuildingsOf(team.id).filter((b) => targetable(team.id, b)), guns = theirs.filter((b) => b.def.weapon && !b.def.antiAir);
+  const theirs = knownStructures(team.id), guns = theirs.filter((b) => b.def.weapon && !b.def.antiAir);
   const mine = buildingsOf(team.id).filter((b) => b.type === 'refinery' || b.type === 'outpost');
   const foes = G.teams.filter((t) => hostile(team.id, t.id) && t.start);
   let best = null, bs = -Infinity;
@@ -1819,7 +1826,7 @@ function aiThink(team) {
   aiSquads(team);
   if (team.faction === 'rebels') aiRoute(team);
   if (team.faction === 'soviets') aiSignals(team);   // (round 17: income.js)
-  if (enemyUnitsOf(team.id).some((u) => u.cls === 'air' && !u.def.scripted)) team.sawAir = true;
+  if (enemyUnitsOf(team.id).some((u) => u.cls === 'air' && !u.def.scripted && sideSees(team.id, u))) team.sawAir = true;   // (R2: aircraft it has seen)
   const b2 = aiOf(team).planner ? aiBase2(team) : null;
   const rebuilding = aiRebuild(team, c);
   const SLOTS = ['structure', 'defense'];   // the main queue and the defence queue build side by side
@@ -2205,7 +2212,7 @@ function aiSquads(team) {
   const sq = team.squads;
   if (!sq || !sq.length) return;
   const rally = rallyPoint(team), seen = inViewOf(team.id), foes = enemyUnitsOf(team.id).filter((e) => e.def.weapon && !e.def.harvester && !e.def.scripted && e.cls !== 'air' && seen(e));
-  const guns = enemyBuildingsOf(team.id).filter((b) => b.def.defense && !b.def.antiAir && targetable(team.id, b));
+  const guns = knownStructures(team.id).filter((b) => b.def.defense && !b.def.antiAir);
   const live = (s) => s.units.filter((u) => u.alive && !u.defending && !u.homeward && u.order.type !== 'repair' && !u.repairHold);
   const worth = (l) => l.reduce((a, u) => a + (u.def.cost || 300), 0);
   const cy = buildingsOf(team.id).find((b) => b.type === 'cy');
@@ -2371,8 +2378,8 @@ function aiGather(team, groups, spots, target, strike, n) {
 // picked at random, favouring short routes and sides the computer has not used lately (measured round
 // the enemy's Construction Yard, where a player builds defences), so a base cannot count on one direction.
 function aiApproachSpots(team, from, target, count) {
-  const foe = G.teams[target.team] || enemyOf(team), cy = buildingsOf(foe.id).find((b) => b.type === 'cy') || target;
-  const guns = enemyBuildingsOf(team.id).filter((b) => b.def.defense && !b.def.antiAir && targetable(team.id, b));
+  const foe = G.teams[target.team] || enemyOf(team), cy = knownStructures(team.id, foe.id).find((b) => b.type === 'cy') || target;   // (R2: a yard it knows of)
+  const guns = knownStructures(team.id).filter((b) => b.def.defense && !b.def.antiAir);
   // One search from where the wave waits gives the way's length to the target and to every candidate point.
   const far = Math.hypot(from.x - target.x, from.y - target.y) / CELL;
   const field = pathField(from.x, from.y, far * 2.6 + 40);
@@ -2505,7 +2512,7 @@ function aiCounter(team) {
     if (u.cls === 'inf') inf += u.def.cost; else veh += u.def.cost;
   }
   const n = inf + veh;
-  const guns = buildingsOf(foe.id).filter((b) => b.def.defense && !b.def.antiAir && targetable(team.id, b)).length;
+  const guns = knownStructures(team.id, foe.id).filter((b) => b.def.defense && !b.def.antiAir).length;
   team.counter = { inf: n >= 1500 && inf > n * 0.55, armor: n >= 2500 && veh > n * 0.6, turtle: guns >= 6 };
 }
 // What a wave goes for. Easy: the Construction Yard, and one wave in three an outlying site.
@@ -2513,12 +2520,12 @@ function aiCounter(team) {
 // valuable building is least defended.
 function aiWaveTarget(team, from) {
   const A = aiOf(team), r = Math.random;
-  let foe = enemyOf(team), theirs = buildingsOf(foe.id).filter((b) => targetable(team.id, b));
+  let foe = enemyOf(team), theirs = knownStructures(team.id, foe.id);
   // Its chosen enemy's base is not found yet but another enemy's is (team games): attack that one meanwhile.
   if (!theirs.length) {
     let bd = Infinity;
     for (const f of foesOf(team.id)) {
-      const t = G.teams[f], bl = buildingsOf(f).filter((b) => targetable(team.id, b));
+      const t = G.teams[f], bl = knownStructures(team.id, f);
       if (!bl.length) continue;
       const d = Math.hypot(t.start.cx - team.start.cx, t.start.cy - team.start.cy);
       if (d < bd) { bd = d; foe = t; theirs = bl; }
@@ -2674,7 +2681,7 @@ function aiGeneral(team) {
     if (best && bn >= (key === 'erepair' ? 2 : 1)) try_(key, best.x, best.y);
   }
   if (powerReady(team, 'suppress') && foe) {
-    const defs = buildingsOf(foe.id).filter((b) => b.def.defense && b.def.weapon && targetable(team.id, b));
+    const defs = knownStructures(team.id, foe.id).filter((b) => b.def.defense && b.def.weapon);
     let best = null, bn = 0;
     for (const b of defs) {
       const near = mine.filter((u) => Math.hypot(u.x - b.x, u.y - b.y) < CELL * 12).length;   // only while its army is going in

@@ -96,16 +96,13 @@ const NetCore = (() => {
     const clampX = (v) => Math.max(0, Math.min(WORLD - 1, v));
     const seen = (x, y) => Number.isFinite(x) && Number.isFinite(y) && !!live[cellOfPos(clampX(x), clampX(y))];
     const bldSeen = (x) => typeof x.cx === 'number' && bldLive(live, x);
-    // Marks left on the ground (what a death leaves, a weapon's scorch or crater) go out where the ground is uncovered, as before:
-    // each is sent once, so one made out of sight must still reach the copy, which shows it under the dim fog as a single-player
-    // battle does (they are part of the ground, like ore last seen; no unit, shot or sound goes with them).
-    const marked = (x, y) => Number.isFinite(x) && Number.isFinite(y) && !!view[cellOfPos(clampX(x), clampX(y))];
     function shown(x, last) {
       if (P.all || friendly(x.team, P.side)) return true;
       if (x.kind === 'unit' && x.inHouse && x.inHouse.kind === 'bld') return false;   // a crewed post's crew (world.js): never to an opponent
-      if (x.kind === 'unit' && camoHidden(x, P.side)) return !!(last && last.exposed);   // a Submarine diving: one last snapshot (exposed: false), then nothing until it surfaces
-      if (camoHidden(x, P.side) && !last) return false;   // a camouflaged structure is not mentioned until it gives itself away
-      if (x.kind === 'bld') return bldSeen(x) || !!(last && last.exposed && camoHidden(x, P.side));   // (camouflage closing again: one last snapshot, exposed: false, wherever it is)
+      // (R2: anything camouflaged from them (a Submarine diving, a Pillbox or emplacement closing up, a Convoy Screen) is not shown;
+      // one on their copy is taken off it with its id alone (r), nothing else about it, wherever it is: below)
+      if (camoHidden(x, P.side)) return false;
+      if (x.kind === 'bld') return bldSeen(x);
       return seen(x.x, x.y);
     }
     const e = {}, r = [], sent = P.sent;
@@ -113,13 +110,17 @@ const NetCore = (() => {
     // reconnect or a resync starts the copy afresh) is sent as remembered, not as it is now; destroyed ones still remembered too.
     const mem = !P.all && G.mem ? G.mem[allyOf(P.side)] : null;
     let list = G.entities;
-    if (mem) { let extra = null; for (const id in mem) if (!sent.has(+id) && !(G.byId.get(+id) || {}).alive) (extra || (extra = [])).push(mem[id]); if (extra) list = G.entities.concat(extra); }
+    if (mem) { let extra = null; for (const id in mem) if (mem[id].kind === 'bld' && mem[id].alive && !sent.has(+id) && !(G.byId.get(+id) || {}).alive) (extra || (extra = [])).push(mem[id]); if (extra) list = G.entities.concat(extra); }
     for (const x0 of list) {
       if (!x0.alive) continue;
       let x = x0, last = sent.get(x.id), out = null;
-      if (!shown(x, last) && !(!last && mem && x.kind === 'bld' && mem[x.id] && (x = mem[x.id]))) {
-        if (last && x.kind === 'unit' && !P.all && !friendly(x.team, P.side) && !(camoHidden(x, P.side) && last.exposed)) { r.push(x.id); sent.delete(x.id); }   // (out of live sight: off their copy)
-        continue;
+      if (!shown(x, last)) {
+        if (P.all || friendly(x.team, P.side) || (x.kind === 'bld' && !mem)) continue;
+        // Out of their live sight, or camouflaged. A structure their side remembers: as remembered (sent only to a copy that has not
+        // had it); one it does not (camouflage closed again, or never known): off their copy. A unit: off their copy.
+        const rm = x.kind === 'bld' && !camoHidden(x, P.side) ? mem[x.id] : null;
+        if (rm && rm.alive) { if (last) continue; x = rm; }
+        else { if (last) { r.push(x.id); sent.delete(x.id); } continue; }
       }
       if (!last) sent.set(x.id, (last = {}));
       for (const k in x) {
@@ -142,7 +143,7 @@ const NetCore = (() => {
     for (const [id, last] of sent) {
       const x = G.byId.get(id);
       if (x && x.alive) continue;
-      if (!P.all && last.kind === 'bld' && last.team !== undefined && !friendly(last.team, P.side) && !bldSeen(last)) continue;   // (gone out of sight: still standing for them)
+      if (!P.all && last.kind === 'bld' && last.team !== undefined && !friendly(last.team, P.side) && (mem ? !!(mem[id] && mem[id].alive) : !bldSeen(last))) continue;   // (gone out of sight: still standing for them while their side remembers it)
       r.push(id); sent.delete(id);
     }
     const s = { k: 's', t: round(G.t), e, r, p: G.projectiles.filter((p) => !p.dead && seen(p.x, p.y)).map(pack) };
@@ -158,7 +159,20 @@ const NetCore = (() => {
     const near = fx.filter((f) => (f.onlyTeam === undefined || P.all || friendly(f.onlyTeam, P.side)) && (typeof f.x !== 'number' || seen(f.x, f.y) || (f.warnTeam !== undefined && friendly(f.warnTeam, P.side))));
     if (near.length) s.fx = near.map(pack);
     // Sounds and shakes where seen; announcer lines for this player only.
-    const mine = ev.filter((v) => (v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : v[0] === 'c' ? !P.all && v[4] === P.side : v[0] === 'd' && (v[1] === 'amSpawn' || ((v[1] === 'scorch' || v[1] === 'crater') && !v[2][5])) ? P.all || marked(v[2][1], v[2][2]) : true));   // (and a weapon's scorch or small crater, which age and fade like the rest since Round 3; a crater that dug the ground always goes out: it changed the ground's shape)   // (what a death leaves: only in ground this side has uncovered, so it tells nothing of fights it never saw)   // (no announcer for a spectator or replay)
+    // (R2: marks on the ground (what a death leaves, scorch, craters, dug ones too, rubble, wrecks baked in, foundations) go when
+    // their spot is in this player's live sight; one made out of sight waits in P.markWait and goes once they look there, so a
+    // fight they never saw is not told by its marks. Each goes once; an aftermath item keeps its own birth time and life, and one
+    // already over by then is dropped on arrival (aftermath.js amPut).)
+    const decalAt = (v) => { const a = v[2]; let x = a[1], y = a[2]; if ((v[1] === 'bibDecal' || v[1] === 'rubble') && typeof a[3] === 'number') { x += a[3] / 2; y += a[4] / 2; } return [x, y]; };
+    const MW = P.markWait || (P.markWait = []);
+    const mine = [];
+    if (MW.length && !P.all) { let j = 0; for (const v of MW) { if (seen(...decalAt(v))) mine.push(v); else MW[j++] = v; } MW.length = j; }
+    for (const v of ev) {
+      const ok = v[0] === 's' ? seen(v[2], v[3]) : v[0] === 'k' ? seen(v[1], v[2]) : v[0] === 'e' ? !P.all && v[2] === P.side : v[0] === 'c' ? !P.all && v[4] === P.side
+        : v[0] === 'd' ? (P.all || seen(...decalAt(v)) || (MW.push(v), false)) : true;   // (no announcer for a spectator or replay)
+      if (ok) mine.push(v);
+    }
+    if (MW.length > MARK_WAIT) MW.splice(0, MW.length - MARK_WAIT);
     if (mine.length) s.ev = mine.map((v) => (v[0] === 'e' ? (v.length > 3 ? ['e', v[1], v[3], v[4]] : ['e', v[1]]) : v[0] === 'c' ? ['c', v[1], v[2], v[3]] : v));
     // A replay's recorder: how long before this snapshot each event happened, in hundredths of a second (replay.js plays
     // them then; replays without `et` spread each snapshot's sounds instead).
@@ -178,7 +192,13 @@ const NetCore = (() => {
     if (f.length) s.fog = f;
     if (P.snapN++ % ORE_EVERY === 0) {
       const o = [];
-      for (let i = 0; i < NCELLS; i++) if ((G.ore[i] !== P.oreSent[i] || G.gem[i] !== P.gemSent[i]) && live[i]) { P.oreSent[i] = G.ore[i]; P.gemSent[i] = G.gem[i]; o.push(i, G.ore[i], G.gem[i]); }
+      // (R2: in live sight as it is; elsewhere as the side last saw it (world.js G.oreMem), so a copy started afresh, a reconnect or
+      // a resync, gets the remembered fields, never the ones mined out of sight since)
+      const om = !P.all && G.oreMem ? G.oreMem[allyOf(P.side)] : null;
+      for (let i = 0; i < NCELLS; i++) {
+        const ore = live[i] || !om ? G.ore[i] : om.ore[i], gem = live[i] || !om ? G.gem[i] : om.gem[i];
+        if ((ore !== P.oreSent[i] || gem !== P.gemSent[i]) && (live[i] || om)) { P.oreSent[i] = ore; P.gemSent[i] = gem; o.push(i, ore, gem); }
+      }
       if (o.length) s.ore = o;
     }
     // Walls and gates: the cells that changed, where this player can see (with the ore, every fifth snapshot).
@@ -191,9 +211,13 @@ const NetCore = (() => {
         for (const c of mapWallCells(MAPS[G.mapId])) P.wallSent[c] = v0;
       }
       const w = [];
+      // (R2: walls in live sight, and the side's own and allies' anywhere, as they are; elsewhere as last seen (world.js G.wallMem))
+      const wm = !P.all && G.wallMem ? G.wallMem[allyOf(P.side)] : null;
       for (let i = 0; i < NCELLS; i++) {
-        const v = G.wall[i] | (G.wallTeam[i] << 4) | (G.wallHp[i] << 8);
-        if (v !== P.wallSent[i] && (view[i] || (G.wall[i] && friendly(G.wallTeam[i], P.side)))) { P.wallSent[i] = v; w.push(i, G.wall[i], G.wallTeam[i], G.wallHp[i]); }
+        const now = live[i] || !wm || (G.wall[i] && friendly(G.wallTeam[i], P.side));
+        const wi = now ? G.wall[i] : wm.w[i], wt = now ? G.wallTeam[i] : wm.t[i], wh = now ? G.wallHp[i] : wm.h ? wm.h[i] : G.wallHp[i];
+        const v = wi | (wt << 4) | (wh << 8);
+        if (v !== P.wallSent[i] && (now || wm)) { P.wallSent[i] = v; w.push(i, wi, wt, wh); }
       }
       if (w.length) s.wl = w;
     }
@@ -204,7 +228,11 @@ const NetCore = (() => {
     }
     // Village houses: health (0: down), the side holding it and how many are in it, all of them whenever one changes.
     if (G.houses && G.houses.length) {
-      const hv = G.houses.map((x) => [x.alive ? Math.max(1, Math.ceil(x.hp)) : 0, x.team, x.n || 0]), key = hv.join(';');
+      // (R2: each as this player's side knows it: as it is in their live sight, else as last seen (world.js G.mem), else as the map
+      // made it, held by nobody)
+      const hm = !P.all && G.mem ? G.mem[allyOf(P.side)] || {} : null;
+      const hk = (x) => { if (!hm || bldSeen(x)) return x; const r = hm[x.id]; return r || { alive: true, hp: x.maxHp || x.hp, team: -1, n: 0 }; };
+      const hv = G.houses.map((x0) => { const x = hk(x0); return [x.alive ? Math.max(1, Math.ceil(x.hp)) : 0, x.team, x.n || 0]; }), key = hv.join(';');
       if (key !== P.hvSent) { P.hvSent = key; s.hv = hv; }
     }
     // The debrief's log as it grows (a sample every 15 s), so a phone that has to end the battle on its own
@@ -243,7 +271,7 @@ const NetCore = (() => {
   // Each event keeps the battle time it happened at (ev._t: not sent, JSON leaves out an array's named properties); a replay's
   // recorder (a peer with `times`) writes them as `et`, so a replay plays each sound at its moment, not all at its snapshot.
   const queueEv = (ev) => { if (hosting && G && !G.inFx && events.length < 400) { ev._t = G.t; events.push(ev); } };
-  const KEEP_MARKS = 8000;
+  const KEEP_MARKS = 8000, MARK_WAIT = 4000;   // (MARK_WAIT: marks held for a player until they look there, the newest so many)
   const DECALS = ['scorch', 'crater', 'rubble', 'bakeWreck', 'bibDecal', 'padDecal', 'amSpawn'];   // (amSpawn: aftermath.js, the host's candidates for what a death leaves)
   const ORIG = {};
   const root = typeof window !== 'undefined' ? window : globalThis;
@@ -305,6 +333,13 @@ const NetCore = (() => {
   }
   const BAD = {};   // (the one value a check returns for "refuse the order")
   const ent = (v) => (v && typeof v === 'object' && !Array.isArray(v) && Number.isInteger(v.$e) ? G.byId.get(v.$e) || null : BAD);   // null: no such entity any more
+  // (R2: an enemy structure the sender's side remembers and does not see now is ordered at as remembered, the picture its player
+  // was shown, whatever has happened to it since: world.js fogResolve. So an order never tells the sender it is gone or taken.)
+  const memEnt = (side, v) => {
+    if (!v || typeof v !== 'object' || !Number.isInteger(v.$e) || !G.mem) return null;
+    const m = G.mem[allyOf(side)], r = m && m[v.$e];
+    return r && r.alive && !bldLive(liveSight(side), r) ? r : null;
+  };
   const str = (v) => (typeof v === 'string' && v.length > 0 && v.length <= CMD_STR ? v : BAD);
   const key = (table) => (side, v) => (str(v) !== BAD && typeof table() === 'object' && table() && Object.prototype.hasOwnProperty.call(table(), v) ? v : BAD);
   const T = {
@@ -330,7 +365,7 @@ const NetCore = (() => {
     amount: (side, v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e9 ? v : BAD),
     bool: (side, v) => (typeof v === 'boolean' ? v : BAD),
     foe: (side, v) => {
-      const e = ent(v);
+      const e = memEnt(side, v) || ent(v);
       if (!e || e === BAD) return BAD;
       if (e.kind === 'house') return e.alive && e.n > 0 && e.team >= 0 && hostile(side, e.team) && sees(side, e.x, e.y) ? e : BAD;
       return fairTarget(side, e) ? e : BAD;
@@ -338,12 +373,12 @@ const NetCore = (() => {
     foes: (side, v) => {   // Smart Area Attack's list: every entry a real reference, each once; those not (or no longer) fair are left out
       if (!Array.isArray(v) || !v.length || v.length > CMD_LIST) return BAD;
       const out = [], had = new Set();
-      for (const r of v) { const e = ent(r); if (e === BAD || had.has(r.$e)) return BAD; had.add(r.$e); if (fairTarget(side, e)) out.push(e); }
+      for (const r of v) { const e = memEnt(side, r) || ent(r); if (e === BAD || had.has(r.$e)) return BAD; had.add(r.$e); if (fairTarget(side, e)) out.push(e); }
       return out.length ? out : BAD;
     },
     // An Engineer's job: a structure (its own to repair, an enemy's it is shown to capture) or a bridge span on uncovered ground.
     job: (side, v) => {
-      const e = ent(v);
+      const e = memEnt(side, v) || ent(v);
       if (!e || e === BAD) return BAD;
       if (e.kind === 'span') return sees(side, e.x, e.y) ? e : BAD;
       if (e.kind !== 'bld' || !e.alive) return BAD;

@@ -2855,9 +2855,26 @@ for (const n of MARK_FNS) {
     if (typeof amMarkFull === 'function' && amMarkFull(n, a)) return;   // (a dug crater's picture where the patch is full of them: the ground is still dug)
     if (typeof HEADLESS !== 'undefined' && HEADLESS) return;   // the game server draws nothing
     const args = markArgs(n, a), m = [tg.layer, n, args, ...markBox(n, args)];
+    // (R2, dynamic fog: a mark made out of the player's live sight (a ruin's rubble, a dug crater's picture, a new structure's
+    // foundation) waits in G.markWait until they look there: markFlush, from the shroud timer. The ground's height a crater dug
+    // is the battle's own and changes at once.)
+    if (typeof fogHostView === 'function' && fogHostView() && !markLive(m)) { (G.markWait || (G.markWait = [])).push(m); return; }
     G.marks.push(m);
     if (G.ground) G.ground.add(G.marks.length - 1);
   };
+}
+function markLive(m) {
+  const L = liveSight(G.me), x0 = Math.max(0, Math.floor(m[3] / CELL)), y0 = Math.max(0, Math.floor(m[4] / CELL)), x1 = Math.min(MAP - 1, Math.floor(m[5] / CELL)), y1 = Math.min(MAP - 1, Math.floor(m[6] / CELL));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (L[y * MAP + x]) return true;
+  return false;
+}
+// The marks waiting out of sight (R2): painted once any of their ground is in the player's live sight, in the order they were made.
+function markFlush() {
+  const W = G.markWait;
+  if (!W || !W.length || !fogHostView()) return;
+  let j = 0;
+  for (const m of W) { if (markLive(m)) { G.marks.push(m); if (G.ground) G.ground.add(G.marks.length - 1); } else W[j++] = m; }
+  W.length = j;
 }
 // Ground workers: the pixels of a tile (groundPixels, about nine tenths of the cost of painting one) are worked out
 // off the main thread, so scrolling or jumping across the map never stalls a frame; the main thread only puts them

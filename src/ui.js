@@ -7,11 +7,11 @@
   const view = mkCanvas(64, 64), vctx = view.getContext('2d');
   const softCv = {};   // (draw's soft layers for WebGL: the edge's haze and mist)
   // One pixel per cell: remade when a battle is on a map of another size (afterNewWorld).
-  let shroudCanvas, sctx, shroudImg, miniTerrain, mtctx, fogCur, fogAt = 0; const fogFor = { g: null, s: null };   // (fogCur: the fog's darkness per cell as drawn now, fading to its aim: dynamic fog)
+  let shroudCanvas, sctx, shroudImg, miniTerrain, mtctx, fogCur, fogVal, fogAim, fogRate, fogAt = 0; const fogFor = { g: null, s: null };   // (dynamic fog: fogCur the darkness per cell as drawn now (fogVal exactly), fading to fogAim at fogRate per second)
   const mapPictures = () => {
     if (shroudCanvas && shroudCanvas.width === MAP) return;
     shroudCanvas = mkCanvas(MAP, MAP); sctx = shroudCanvas.getContext('2d'); shroudImg = sctx.createImageData(MAP, MAP);
-    fogCur = new Uint8Array(MAP * MAP).fill(255);
+    fogCur = new Uint8Array(MAP * MAP).fill(255); fogVal = new Float32Array(MAP * MAP).fill(255); fogAim = new Uint8Array(MAP * MAP).fill(255); fogRate = new Float32Array(MAP * MAP);
     miniTerrain = mkCanvas(MAP, MAP); mtctx = miniTerrain.getContext('2d');
   };
   mapPictures();
@@ -937,8 +937,12 @@
   // last seen, so there everything present is shown (the old rule). Otherwise an enemy unit shows in live sight only, and an
   // enemy structure out of sight is drawn as remembered (fogGhosts: the copy taken when last seen, also one since destroyed).
   const FX_ANYWHERE = { ordAtk: 1, ordMove: 1, ring: 1, warn: 1, sweep: 1 };   // (the player's own markers and cues: drawn in the fog too)
-  const fogPlain = () => !!G.remote || G.me < 0 || !G.fog || G.seen !== G.fog[G.me];
-  const fogLive = () => (fogPlain() ? G.seen : liveSight(G.me));
+  // Two questions kept apart (R2): what may be shown (on a guest's copy the host has already decided: everything there is shown),
+  // and how dark the fog is drawn (on a guest too: their own live sight, worked out on their copy from their side's and allies'
+  // units and structures and the reconnaissance the host sends, s.sw; the same function the host uses, world.js liveSight).
+  const fogOff = () => G.me < 0 || !G.fog || G.seen !== G.fog[G.me];   // (map view, watching, spectators, replays: no fog levels)
+  const fogPlain = () => !!G.remote || fogOff();   // (what is shown is not filtered here: a guest's copy, or no fog levels)
+  const fogLive = () => (fogOff() ? G.seen : liveSight(G.me));   // (live sight for the drawn fog, host and guest alike)
   const liveAtPos = (L, x, y) => !!L[cellOfPos(Math.max(0, Math.min(WORLD - 1, x)), Math.max(0, Math.min(WORLD - 1, y)))];
   const visibleToPlayer = (e) => !e.inHouse && (alliedSides(e.team, G.me) || (!camoHidden(e, G.me) && (fogPlain()
     ? (e.kind === 'bld' ? (G.seen[idx(e.cx, e.cy)] || G.seen[idx(e.cx + e.w - 1, e.cy + e.h - 1)]) : seenAt(e.x, e.y))
@@ -947,7 +951,7 @@
   const fogGhosts = () => {
     if (fogPlain() || !G.mem) return [];
     const m = G.mem[allyOf(G.me)], L = fogLive(), out = [];
-    if (m) for (const id in m) { const e = G.byId.get(+id); if (e && e.alive && bldLive(L, e)) continue; out.push(m[id]); }
+    if (m) for (const id in m) { const r = m[id], e = G.byId.get(+id); if (!r.alive || bldLive(L, r)) continue; out.push(r); }   // (R2: in sight the thing itself is drawn, or nothing)
     return out;
   };
   // Ore as this device shows it: live in sight, else as the side last saw it (G.oreMem).
@@ -958,6 +962,38 @@
   };
   const oreShown = (F, c) => (F && !F.L[c] ? F.om.ore[c] : G.ore[c]);
   const gemShown = (F, c) => (F && !F.L[c] ? F.om.gem[c] : G.gem[c]);
+  // Walls and gates as this device shows them (R2): live in sight (and the player's own and allies' anywhere), else as last seen
+  // (world.js G.wallMem). fogWalls() once per frame: null where there are no fog levels or on a guest's copy (the host sent them so).
+  const fogWalls = () => {
+    if (fogPlain() || !G.wallMem) return null;
+    const W = G.wallMem[allyOf(G.me)];
+    return W ? { W, L: fogLive() } : null;
+  };
+  const wNow = (F, c) => !F || F.L[c] || (G.wall[c] && alliedSides(G.wallTeam[c], G.me));
+  const wallId = (F, c) => (wNow(F, c) ? G.wall[c] : F.W.w[c]);
+  const wallTm = (F, c) => (wNow(F, c) ? G.wallTeam[c] : F.W.t[c]);
+  const wallHpAt = (F, c) => (wNow(F, c) ? G.wallHp[c] : F.W.h ? F.W.h[c] : G.wallHp[c]);
+  // A village house as this device shows it (R2): itself in live sight, else as remembered (fogGhosts draws those), else nothing.
+  const houseShown = (h) => {
+    if (fogPlain() || !G.mem) return h.alive && houseSeen(h) ? h : null;
+    if (bldLive(fogLive(), h)) return h.alive ? h : null;
+    const r = (G.mem[allyOf(G.me)] || {})[h.id];
+    return r && r.alive ? r : null;
+  };
+  // What the player has selected, kept to what they may know (R2): an enemy structure out of sight is its remembered picture
+  // (LAST SEEN), the picture gives way to the structure once it is seen, and goes once it is found gone.
+  const fogSelection = () => {
+    if (fogPlain() || !G.mem || !G.selection.length) return;
+    let ch = false;
+    const out = [];
+    for (const e of G.selection) {
+      let n = e;
+      if (e.ghost || ((e.kind === 'bld' || e.kind === 'house') && !alliedSides(e.team, G.me))) n = e.kind === 'house' ? houseShown(G.byId.get(e.id) || e) : fogNow(G.me, e);
+      if (n !== e) ch = true;
+      if (n) out.push(n);
+    }
+    if (ch) G.selection = out;
+  };
 
 const gateAnim = new Map();   // cell -> { v: how far a gate's barrier is down (0 to 1), t: when last drawn }
 // Phones keep at most SPRITE_KEEP sprites made in play (owner, 2026-11-21, after a 3 v 3 crashed a phone: "1", lighter
@@ -1024,6 +1060,7 @@ const foundKey = (e) => {
 };
 const CASH_PICS = new Map();   // (bounty labels as pictures: hud's cashPic in draw)
 function draw() {
+    if (G && G.selection) fogSelection();   // (R2: the selection kept to what the player may know)
     spriteSpend = 0;   // (models.js: sprites made this frame)
     spriteNow = performance.now();
     if (++spriteFrame % 120 === 0) trimSprites();
@@ -1180,33 +1217,34 @@ function draw() {
     if (past && !glRec) edgeSeam(v, ox, oy, bw, bh);
     // Walls and gates on explored ground (art.js wallPic). A gate stands open while one of its own alliance is beside it.
     const wallsHere = [];   // (sorted in with the units below, art.js drawWallIso)
-    if (G.wallN) {
+    const FW = fogWalls(), WI = (k) => wallId(FW, k);   // (R2: walls out of sight as last seen)
+    if (G.wallN || FW) {
       for (let cy = r0; cy <= r1; cy++) for (let cx = c0; cx <= c1; cx++) {
-        const c = idx(cx, cy), id = G.wall[c];
+        const c = idx(cx, cy), id = WI(c);
         if (!id || !G.seen[c]) continue;
-        const wt = G.wallTeam[c], d = WALL_BY_ID[id], tm = G.teams[wt];
-        let mask = (cy > 0 && G.wall[c - MAP] ? 1 : 0) | (cx < MAP - 1 && G.wall[c + 1] ? 2 : 0) | (cy < MAP - 1 && G.wall[c + MAP] ? 4 : 0) | (cx > 0 && G.wall[c - 1] ? 8 : 0);
+        const wt = wallTm(FW, c), d = WALL_BY_ID[id], tm = G.teams[wt];
+        let mask = (cy > 0 && WI(c - MAP) ? 1 : 0) | (cx < MAP - 1 && WI(c + 1) ? 2 : 0) | (cy < MAP - 1 && WI(c + MAP) ? 4 : 0) | (cx > 0 && WI(c - 1) ? 8 : 0);
         // Diagonal joins (16 NE, 32 SE, 64 SW, 128 NW): a piece touching another only at a corner, a diagonal wall.
         if (!d.gate) for (const [dx, dy, bit] of WALL_DIAG) {
           const x = cx + dx, y = cy + dy;
           // (A gate's middle only when it lies diagonally this way: the wall runs on into it. A gate's end any way: it draws a
           // stub of wall out to that corner, art.js drawWallIso.)
-          const k = idx(x, y), wd = inMap(x, y) && WALL_BY_ID[G.wall[k]];
-          if (wd && !G.wall[idx(x, cy)] && !G.wall[idx(cx, y)] && (!wd.gate || G.wall[k] === 6 || gateDiag(k) === dx * dy)) mask |= bit;
+          const k = idx(x, y), wd = inMap(x, y) && WALL_BY_ID[WI(k)];
+          if (wd && !WI(idx(x, cy)) && !WI(idx(cx, y)) && (!wd.gate || WI(k) === 6 || gateDiag(k) === dx * dy)) mask |= bit;
         }
         let open = 0, gm = 0;
         if (d.gate) {                                                       // its barrier sinks and rises over about a third of a second (looks only)
           // The three cells of a gate are drawn as one and open as one, when one of its alliance is beside any of it.
           const cs = gateCells(c), xs = cs.map(cellX), ys = cs.map(cellY), now = performance.now();
           const bx0 = Math.min(...xs) * CELL - 22, by0 = Math.min(...ys) * CELL - 22, bx1 = (Math.max(...xs) + 1) * CELL + 22, by1 = (Math.max(...ys) + 1) * CELL + 22;
-          const want = G.entities.some((e) => e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > bx0 && e.x < bx1 && e.y > by0 && e.y < by1 && alliedSides(e.team, wt)) ? 1 : 0;
+          const want = wNow(FW, c) && G.entities.some((e) => e.alive && e.kind === 'unit' && !isAirborne(e) && e.x > bx0 && e.x < bx1 && e.y > by0 && e.y < by1 && alliedSides(e.team, wt)) ? 1 : 0;
           let s = gateAnim.get(c);
           if (!s || now - s.t > 1000) gateAnim.set(c, s = { v: want, t: now });
           const step = (now - s.t) / 350; s.t = now;
           s.v = want > s.v ? Math.min(1, s.v + step) : Math.max(0, s.v - step);
           open = Math.round(s.v * GATE_STEPS);
         }
-        wallsHere.push({ kind: 'wall', c, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, id, mask, gm, open, col: tm ? tm.pal.main : '#888', hurt: G.wallHp[c] < d.hp / 2 });
+        wallsHere.push({ kind: 'wall', c, cx, cy, x: (cx + 0.5) * CELL, y: (cy + 0.5) * CELL, id, mask, gm, open, col: tm ? tm.pal.main : '#888', hurt: wallHpAt(FW, c) < d.hp / 2 });
       }
     }
     // Painted bridges over the painted ones (models.js bridgeSprite; not a span that is down).
@@ -1279,12 +1317,13 @@ function draw() {
     for (const t of trees) ground.push(t);
     for (const r of (G.ground && G.ground.rocks) || []) if (inView(r) && G.seen[cellOfPos(r.x, r.y)]) ground.push(r);   // painted rock piles (models.js ROCK_PICS)
     for (const w of wallsHere) ground.push(w);
-    for (const h of G.houses || []) if (h.alive && houseSeen(h) && h.x > x0 - 60 && h.x < x1 + 60 && h.y > y0 - 60 && h.y < y1 + 120) ground.push(h);
+    for (const h of G.houses || []) if (h.x > x0 - 60 && h.x < x1 + 60 && h.y > y0 - 60 && h.y < y1 + 120 && houseShown(h) === h) ground.push(h);   // (R2: remembered ones come with fogGhosts)
     for (const p of G.props || []) if (inView(p) && G.seen[cellOfPos(p.x, p.y)]) ground.push(p);
     for (const r of v11Rails) ground.push(r);   // (V11 Phase 4A: the bridge's near parapet, in strips)
-    for (const h of G.hulks || []) if (h.alive && inView(h) && G.seen[cellOfPos(h.x, h.y)]) ground.push(h);
+    const HL = fogPlain() ? G.seen : fogLive();   // (R2: abandoned vehicles and structures coming down: in live sight)
+    for (const h of G.hulks || []) if (h.alive && inView(h) && HL[cellOfPos(h.x, h.y)]) ground.push(h);
     // Structures coming down (world.js fallDown), sorted in as the structure was.
-    for (const fx of G.effects) if (fx.type === 'fall' && fx.t >= 0 && inView(fx) && G.seen[cellOfPos(fx.x, fx.y)]) ground.push({ kind: 'fall', fx, cx: fx.cx, cy: fx.cy, w: fx.w, h: fx.h, x: fx.x, y: fx.y });
+    for (const fx of G.effects) if (fx.type === 'fall' && fx.t >= 0 && inView(fx) && HL[cellOfPos(fx.x, fx.y)]) ground.push({ kind: 'fall', fx, cx: fx.cx, cy: fx.cy, w: fx.w, h: fx.h, x: fx.x, y: fx.y });
     lap('list');
     lookView = v; cliffItems(ground, x0, y0, x1, y1, onScr);   // tall rock (look.js prototype, off by default)
     // Ships under a bridge (art.js decksOver): drawn now, after the ground and its moving water (cliffItems: look.js drawWater); then the raised bridges (art.js drawBridges) over them.
@@ -1632,17 +1671,24 @@ function draw() {
       // (Dynamic fog, 2026-12-21: three levels, black where never looked, FOG_DIM over uncovered ground out of live sight,
       // none in sight; each cell fades to its level over FOG_FADE s; straight there for a new battle or view (map view, watching).)
       {
+        // (R2: each change of level takes FOG_FADE s whatever its size: 255 to 0, 102 to 0 or 255 to 102 alike. A cell whose level
+        // changes again mid-fade turns from where it is drawn now and takes FOG_FADE s from there. What is shown or hidden does not
+        // wait for the fade: that is live sight itself, read when drawing (visibleToPlayer).)
         const now = performance.now(), jump = fogFor.g !== G || fogFor.s !== G.seen || !fogAt || now - fogAt > 1000;
         fogFor.g = G; fogFor.s = G.seen;
-        const step = jump ? 255 : Math.max(1, Math.round(255 * (now - fogAt) / 1000 / FOG_FADE));
+        const dt = jump ? 0 : (now - fogAt) / 1000;
         fogAt = now; G.shroudDirty = false;
         const L = fogLive(), dim = Math.round(255 * FOG_DIM), d = shroudImg.data;
         let dark = 0, changed = jump;
         for (let i = 0; i < NCELLS; i++) {
-          const aim = !G.seen[i] ? 255 : L[i] ? 0 : dim, c = fogCur[i];
-          if (c !== aim) { const n = c < aim ? Math.min(aim, c + step) : Math.max(aim, c - step); fogCur[i] = n; d[i * 4 + 3] = n; changed = true; }
-          else if (jump) d[i * 4 + 3] = c;
-          if (fogCur[i]) dark++;
+          const aim = !G.seen[i] ? 255 : L[i] ? 0 : dim;
+          if (jump) { fogAim[i] = aim; fogVal[i] = aim; fogRate[i] = 0; }
+          else if (aim !== fogAim[i]) { fogAim[i] = aim; fogRate[i] = Math.max(1, Math.abs(aim - fogVal[i])) / FOG_FADE; }
+          let v = fogVal[i];
+          if (v !== aim) { v = v < aim ? Math.min(aim, v + fogRate[i] * dt) : Math.max(aim, v - fogRate[i] * dt); fogVal[i] = v; }
+          const n = Math.round(v);
+          if (n !== fogCur[i] || jump) { fogCur[i] = n; d[i * 4 + 3] = n; changed = true; }
+          if (n) dark++;
         }
         shroudDark = dark;
         if (changed) {
@@ -1905,9 +1951,11 @@ function draw() {
     rctx.drawImage(miniTerrain, 0, 0, Wr, Hr);
     const RO = fogOre();
     for (let i = 0; i < NCELLS; i++) if (G.seen[i] && oreShown(RO, i)) { rctx.fillStyle = gemShown(RO, i) ? '#a58cff' : '#c9a227'; rctx.fillRect(cellX(i) * k, cellY(i) * k, Math.ceil(k), Math.ceil(k)); }
-    if (G.wallN) for (let i = 0; i < NCELLS; i++) if (G.wall[i] && G.seen[i]) { rctx.fillStyle = WALL_BY_ID[G.wall[i]].gate ? '#d8b024' : '#9a9c98'; rctx.fillRect(cellX(i) * k, cellY(i) * k, Math.ceil(k), Math.ceil(k)); }
-    for (const h of G.houses || []) {   // village houses: in the colours of the side holding one
-      if (!h.alive || !houseSeen(h)) continue;
+    const RW = fogWalls();
+    if (G.wallN || RW) for (let i = 0; i < NCELLS; i++) if (G.seen[i] && wallId(RW, i)) { rctx.fillStyle = WALL_BY_ID[wallId(RW, i)].gate ? '#d8b024' : '#9a9c98'; rctx.fillRect(cellX(i) * k, cellY(i) * k, Math.ceil(k), Math.ceil(k)); }
+    for (const h0 of G.houses || []) {   // village houses: in the colours of the side holding one (R2: as known)
+      const h = houseShown(h0);
+      if (!h) continue;
       rctx.fillStyle = h.n && G.teams[h.team] ? G.teams[h.team].pal.main : '#b9ab8e';
       rctx.fillRect(h.cx * k, h.cy * k, h.w * k, h.h * k);
     }
@@ -1967,9 +2015,11 @@ function draw() {
     f.drawImage(miniTerrain, 0, 0);
     const FO = fogOre();
     for (let i = 0; i < NCELLS; i++) if (G.seen[i] && oreShown(FO, i)) { f.fillStyle = gemShown(FO, i) ? '#a58cff' : '#c9a227'; f.fillRect(cellX(i), cellY(i), 1, 1); }
-    if (G.wallN) for (let i = 0; i < NCELLS; i++) if (G.wall[i] && G.seen[i]) { f.fillStyle = WALL_BY_ID[G.wall[i]].gate ? '#d8b024' : '#9a9c98'; f.fillRect(cellX(i), cellY(i), 1, 1); }
-    for (const h of G.houses || []) {
-      if (!h.alive || !houseSeen(h)) continue;
+    const FW = fogWalls();
+    if (G.wallN || FW) for (let i = 0; i < NCELLS; i++) if (G.seen[i] && wallId(FW, i)) { f.fillStyle = WALL_BY_ID[wallId(FW, i)].gate ? '#d8b024' : '#9a9c98'; f.fillRect(cellX(i), cellY(i), 1, 1); }
+    for (const h0 of G.houses || []) {
+      const h = houseShown(h0);
+      if (!h) continue;
       f.fillStyle = h.n && G.teams[h.team] ? G.teams[h.team].pal.main : '#b9ab8e'; f.fillRect(h.cx, h.cy, h.w, h.h);
     }
     for (const e of G.entities.concat(fogGhosts())) if (e.kind === 'bld' && (e.ghost || visibleToPlayer(e))) { f.fillStyle = G.teams[e.team].pal.main; f.fillRect(e.cx, e.cy, e.w, e.h); }
@@ -2059,12 +2109,13 @@ function draw() {
     }
     // (dynamic fog: a remembered structure out of sight answers as the structure itself while it still stands, so an attack
     // order on it goes; one since destroyed is not picked, and the tap is an order to the ground there)
+    // (R2: a remembered structure out of sight answers as its picture, the same whether it still stands or not: selected, it shows
+    // LAST SEEN; ordered at, the units go to where it was seen, world.js fogResolve)
     for (const g of fogGhosts()) {
-      const e = G.byId.get(g.id);
-      if (!e || !e.alive) continue;
+      if (g.kind !== 'bld') continue;
       const [bx0, by0, bx1, by1] = bldBox(g);
       const d = Math.hypot(Math.max(bx0 - X, 0, X - bx1), Math.max(by0 - Y, 0, Y - by1));
-      if (d <= slop && d + 4 < bd) { bd = d + 4; best = e; }
+      if (d <= slop && d + 4 < bd) { bd = d + 4; best = g; }
     }
     return best;
   }
@@ -2242,8 +2293,8 @@ function draw() {
       const sv = mine.filter((u) => u.def.seize);
       if (sv.length) return act('move', () => { commandSeize(sv, hk.id); marker(hk.x, hk.y, '#ebc878'); Sound.ack('inf'); });
     }
-    const hh = !e && (houseAt(w.x, w.y) || houseAt(w.x, w.y + CELL * 0.8));
-    if (hh && houseSeen(hh)) {
+    const hh0 = !e && (houseAt(w.x, w.y) || houseAt(w.x, w.y + CELL * 0.8)), hh = hh0 && houseShown(hh0);   // (R2: as known)
+    if (hh) {
       const inf = mine.filter((u) => canGarrison(u) && u.inHouse !== hh);
       if (!sel && inf.length && (!hh.n || hh.team === G.me)) {
         if (houseOpen(hh, G.me)) return act('move', () => { commandGarrison(inf, hh); marker(hh.x, hh.y, '#3ed04a'); Sound.ack('inf'); });
@@ -2256,9 +2307,10 @@ function draw() {
     // A wall or gate under the tap (and nothing else): an enemy's is attacked by the selected fighters; your own,
     // with nothing selected, is taken down on a second tap for half its price.
     const wc = cellOfPos(Math.max(0, Math.min(WORLD - 1, w.x)), Math.max(0, Math.min(WORLD - 1, w.y)));
-    if (!e && G.wallN && G.wall[wc] && G.seen[wc]) {
-      const wd = WALL_BY_ID[G.wall[wc]];
-      if (hostile(G.wallTeam[wc], G.me) || G.wallTeam[wc] === WALL_NEUTRAL) {   // (the map's own wall belongs to nobody)
+    const TW = fogWalls();
+    if (!e && (G.wallN || TW) && wallId(TW, wc) && G.seen[wc]) {
+      const wd = WALL_BY_ID[wallId(TW, wc)];
+      if (hostile(wallTm(TW, wc), G.me) || wallTm(TW, wc) === WALL_NEUTRAL) {   // (the map's own wall belongs to nobody)
         const able = mine.filter((u) => !u.def.harvester && (u.def.weapon || u.cls === 'air'));
         if (able.length && !sel) return act('attackGround', () => { commandAttackGround(able, w.x, w.y); confirmMark('attack', (cellX(wc) + 0.5) * CELL, (cellY(wc) + 0.5) * CELL); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
       } else if (G.wallTeam[wc] === G.me && !mine.length && !ord) {
@@ -4041,7 +4093,7 @@ function draw() {
     ui.selbar.hidden = false;
     if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
     const one = sel.length === 1 ? sel[0] : null;
-    ui.selName.textContent = one ? ((one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
+    ui.selName.textContent = one ? ((one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.ghost ? ' · LAST SEEN' : '') + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
     const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
     ui.selHp.style.setProperty('--p', Math.max(0, hp));
     ui.selHp.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';
@@ -4332,6 +4384,7 @@ function draw() {
     if (one && one.kind === 'unit') sub = typeof gainsRank === 'function' && gainsRank(one) && HUD4 ? rankTitle(one, one.rank || 0) : one.rank ? VET.names[one.rank] || `Rank ${one.rank}` : (typeof gainsRank === 'function' && gainsRank(one) ? 'Recruit' : '');
     else if (!one) { const vets = sel.filter((e) => e.rank).length; sub = `${types.size} type${types.size > 1 ? 's' : ''}` + (vets ? ` · ${vets} veteran${vets > 1 ? 's' : ''}` : '') + (sel.some((e) => e.team !== G.me) ? ' · not yours' : ''); }
     if (one && one.team !== G.me) sub = (sub ? sub + ' · ' : '') + (alliedSides(one.team, G.me) ? 'Ally' : 'Enemy');
+    if (one && one.ghost) sub = (sub ? sub + ' · ' : '') + 'LAST SEEN';   // (R2: a remembered picture: its health and owner as last seen)
     // production in a selected structure of yours: what it makes now and its progress
     let prod = null;
     if (bld && bld.team === G.me && bld.buildT >= 1) {
