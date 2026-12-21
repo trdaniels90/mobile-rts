@@ -47,6 +47,7 @@ const NetCore = (() => {
   // Round 2: Smart Area Attack's bookkeeping stays on the host; a unit's stance and who commands it (the player or Auto Dispatch)
   // go to its owner, allies and spectators only, so an opponent cannot read them off a unit it sees.
   for (const k of ['saaBan', 'saaD', 'saaProg', 'saaShots', 'saaT']) SKIP.add(k);
+  SKIP.add('planRT');   // (R3: world.js planDiscover's clock)
   const OWN = new Set(['cstance', 'manual', 'manualFrom', 'reserve', 'staged']);
   const COARSE = new Set(['x', 'y', 'alt']);   // to a tenth of a pixel
   const OBJ = '\u0000';   // marks an object field, kept as JSON for comparing
@@ -197,11 +198,12 @@ const NetCore = (() => {
     if (P.snapN++ % ORE_EVERY === 0) {
       const o = [];
       // (R2: in live sight as it is; elsewhere as the side last saw it (world.js G.oreMem), so a copy started afresh, a reconnect or
-      // a resync, gets the remembered fields, never the ones mined out of sight since)
+      // a resync, gets the remembered fields, never the ones mined out of sight since; R3: only on ground it has explored, the rest
+      // its copy has from the map as it began: before, every cell went in a match's first snapshot and each resync, 0.3 to 2 MB)
       const om = !P.all && G.oreMem ? G.oreMem[allyOf(P.side)] : null;
       for (let i = 0; i < NCELLS; i++) {
         const ore = live[i] || !om ? G.ore[i] : om.ore[i], gem = live[i] || !om ? G.gem[i] : om.gem[i];
-        if ((ore !== P.oreSent[i] || gem !== P.gemSent[i]) && (live[i] || om)) { P.oreSent[i] = ore; P.gemSent[i] = gem; o.push(i, ore, gem); }
+        if ((ore !== P.oreSent[i] || gem !== P.gemSent[i]) && (live[i] || (om && fog[i]))) { P.oreSent[i] = ore; P.gemSent[i] = gem; o.push(i, ore, gem); }
       }
       if (o.length) s.ore = o;
     }

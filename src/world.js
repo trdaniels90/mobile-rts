@@ -1822,7 +1822,7 @@ const freeCell = (c) => (PLAN ? planFree(c) : trueFree(c));
 // walls, houses, spans down, structures; gates and wire from G.wallMem). Its own and allies' structures are known wherever they
 // are. A step (tryMove) still meets the ground as it is: a unit that finds its way shut on looking there is sent on a new route
 // (planDiscover). Ships keep the water as it is (navFree). Off while PLAN is null: every other question about the ground.
-const FOG_PLAN = true;
+let FOG_PLAN = true;   // (let: tests compare with routes on the ground as it is, R2)
 let PLAN = null;
 function planOf(team) {
   if (!FOG_PLAN || !G.mem || G.remote || !G.obsMem || !G.teams[team]) return null;
@@ -1840,24 +1840,26 @@ function planFree(c) {
   if (w && !w.hard) return MOVER ? (w.wire ? MOVER.cls !== 'inf' : alliedSides(MOVER.team, P.W.t[c])) : false;
   return true;
 }
-// Ground found different from what the alliance remembered (fogRemember: cells out of its sight at the last look): its units whose
-// route still to go passes within a cell of one are sent on a new route (as when a bridge goes down in front of them).
+// Ground found shut that the alliance remembered open (fogRemember: cells out of its sight at the last look): its units whose route
+// still to go passes over one are sent on a new route (as when a bridge goes down in front of them), each at most once every
+// PLAN_REROUTE_T s (a long wall seen a little more each look would re-route them every look; tryMove and checkStuck meet the rest).
+const PLAN_REROUTE_T = 1.5;
 let obsPrev = { G: null, m: {} }, discMask = null;
 function planDiscover(ally, cells) {
   if (!FOG_PLAN) return;
   if (!discMask || discMask.length !== NCELLS) discMask = new Uint8Array(NCELLS);
   const set = [];
-  for (const c of cells) { const x = cellX(c), y = cellY(c); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (inMap(x + i, y + j)) { const k = idx(x + i, y + j); if (!discMask[k]) { discMask[k] = 1; set.push(k); } } }
+  for (const c of cells) if (!discMask[c]) { discMask[c] = 1; set.push(c); }
   try {
     for (const u of G.entities) {
-      if (!u.alive || u.kind !== 'unit' || !u.dest || !u.path || !u.path.length || u.needPath || allyOf(u.team) !== ally || (u.def && u.def.naval) || isAirborne(u)) continue;
+      if (!u.alive || u.kind !== 'unit' || !u.dest || !u.path || !u.path.length || u.needPath || allyOf(u.team) !== ally || (u.def && u.def.naval) || isAirborne(u) || G.t - (u.planRT || -99) < PLAN_REROUTE_T) continue;
       let px = u.x, py = u.y, hit = false;
       for (let i = u.pathIdx || 0; i < u.path.length && !hit; i++) {
         const q = u.path[i], n = Math.max(1, Math.ceil(Math.hypot(q.x - px, q.y - py) / (CELL / 2)));
         for (let k = 1; k <= n; k++) { const c = cellOfPos(Math.max(0, Math.min(WORLD - 1, px + (q.x - px) * k / n)), Math.max(0, Math.min(WORLD - 1, py + (q.y - py) * k / n))); if (discMask[c]) { hit = true; break; } }
         px = q.x; py = q.y;
       }
-      if (hit) { G.planRerouted = (G.planRerouted || 0) + 1; goTo(u, u.dest.x, u.dest.y, true); }
+      if (hit) { G.planRerouted = (G.planRerouted || 0) + 1; u.planRT = G.t; goTo(u, u.dest.x, u.dest.y, true); }
     }
   } finally { for (const k of set) discMask[k] = 0; }
 }
@@ -2389,7 +2391,7 @@ function processPaths() {
     try { u.path = DIAG.flags.nopath ? [{ x: u.dest.x, y: u.dest.y }] : findPath(u.x, u.y, u.dest.x, u.dest.y, u.def.r); } finally { MOVER = null; PLAN = null; }   // (diag.js nopath: a straight line, test only)
     u.pathIdx = 0; u.pathT = G.t;
     if (!u.path || !u.path.length) u.dest = null;
-    else if (u.lane && (u.order.type === 'hunt' || u.order.type === 'attack')) laneOffsetPath(u);
+    else if (u.lane && (u.order.type === 'hunt' || u.order.type === 'attack')) { MOVER = u; PLAN = planOf(u.team); try { laneOffsetPath(u); } finally { MOVER = null; PLAN = null; } }   // (R3: its bends judged on the ground as its side knows it)
   }
 }
 
@@ -2456,8 +2458,8 @@ function followPath(u, dt) {
   if (!reached && !last && d < CORNER_R && (u.cornerT = (u.cornerT || 0) - 1) <= 0) {
     u.cornerT = 4;   // (a look every few steps)
     const q = u.path[u.pathIdx + 1];
-    MOVER = u;
-    try { reached = los(u.x, u.y, q.x, q.y, u.def.r * 0.8); } finally { MOVER = null; }
+    MOVER = u; PLAN = planOf(u.team);   // (R3: the straight line judged on the ground as its side knows it, FOG_PLAN)
+    try { reached = los(u.x, u.y, q.x, q.y, u.def.r * 0.8); } finally { MOVER = null; PLAN = null; }
   }
   // Squeezing past friends: a unit that has got no nearer its next point for SQUEEZE_AFTER s (a crowd in a one-cell gap between woods,
   // two columns meeting head-on: the spacing push between friends is stronger than an infantryman's step, so it was shoved back, stepped
@@ -2896,7 +2898,8 @@ function fogRemember() {
       if (nu || s[c]) {
         om.ore[c] = G.ore[c]; om.gem[c] = G.gem[c];
         const v = (G.block[c] ? 1 : 0) | (G.bld[c] ? 2 : 0);
-        if (O[c] !== v || (W && W.w[c] !== G.wall[c])) { if (prev && !prev[c]) disc.push(c); O[c] = v; }
+        // (a discovery that shuts a way: something now stands where the side thought the ground open; a way found open needs no new route)
+        if (O[c] !== v || (W && W.w[c] !== G.wall[c])) { if (prev && !prev[c] && (v & ~O[c] || (G.wall[c] && !(W && W.w[c])))) disc.push(c); O[c] = v; }
       }
       if (W && (nu || s[c])) { W.w[c] = G.wall[c]; W.t[c] = G.wallTeam ? G.wallTeam[c] : 0; W.h[c] = G.wallHp ? G.wallHp[c] : 0; }
     }
