@@ -102,9 +102,13 @@ const J = (run, s) => JSON.parse(run(`JSON.stringify(${s})`));
   run(`foe.x += 5; cy1.hp -= 300; refresh(); 0`);
   s = J(run, 'snap()');
   ok(!s.e[J(run, 'foe.id')] && !s.e[J(run, 'cy1.id')], 'out of sight: no news of the unit or of the structure\'s health');
+  const fresh = () => J(run, `(() => { const Q = NetCore.peer(0, true); let o = null; NetCore.snapshots([Q], (p, x) => { o = x; }); return o; })()`);
+  s = fresh(); { const c = s.e[J(run, 'cy1.id')], was = J(run, 'G.mem[G.teams[0].ally][cy1.id].hp');
+    ok(c && c.hp === was && was === J(run, 'cy1.hp') + 300 && !s.e[J(run, 'foe.id')] && !('ghost' in c), `a guest reconnecting (a fresh copy): the structure out of sight is sent as remembered (health ${c && c.hp}, now ${J(run, 'cy1.hp')}), the unit is not`); }
   run(`var id1 = cy1.id; cy1.alive = false; G.byId.delete(cy1.id); G.entities = G.entities.filter((e) => e !== cy1); refresh(); 0`);
   s = J(run, 'snap()');
   ok(!s.r.includes(J(run, 'id1')), 'destroyed out of sight: not taken off the guest\'s copy');
+  s = fresh(); ok(!!s.e[J(run, 'id1')] && s.e[J(run, 'id1')].type === 'cy', 'and a guest reconnecting then is still sent it, as remembered');
   run(`scout.x = cy1.x; scout.y = cy1.y + 90; refresh(); 0`);
   s = J(run, 'snap()');
   ok(s.r.includes(J(run, 'id1')) && s.e[J(run, 'foe.id')] && s.e[J(run, 'foe.id')].type, 'seen again: the structure goes, the unit is sent whole again');

@@ -109,16 +109,21 @@ const NetCore = (() => {
       return seen(x.x, x.y);
     }
     const e = {}, r = [], sent = P.sent;
-    for (const x of G.entities) {
-      if (!x.alive) continue;
-      let last = sent.get(x.id), out = null;
-      if (!shown(x, last)) {
+    // What the side remembers of enemy structures out of sight (world.js G.mem): a copy that has not been sent them yet (a
+    // reconnect or a resync starts the copy afresh) is sent as remembered, not as it is now; destroyed ones still remembered too.
+    const mem = !P.all && G.mem ? G.mem[allyOf(P.side)] : null;
+    let list = G.entities;
+    if (mem) { let extra = null; for (const id in mem) if (!sent.has(+id) && !(G.byId.get(+id) || {}).alive) (extra || (extra = [])).push(mem[id]); if (extra) list = G.entities.concat(extra); }
+    for (const x0 of list) {
+      if (!x0.alive) continue;
+      let x = x0, last = sent.get(x.id), out = null;
+      if (!shown(x, last) && !(!last && mem && x.kind === 'bld' && mem[x.id] && (x = mem[x.id]))) {
         if (last && x.kind === 'unit' && !P.all && !friendly(x.team, P.side) && !(camoHidden(x, P.side) && last.exposed)) { r.push(x.id); sent.delete(x.id); }   // (out of live sight: off their copy)
         continue;
       }
       if (!last) sent.set(x.id, (last = {}));
       for (const k in x) {
-        if (SKIP.has(k)) continue;
+        if (SKIP.has(k) || k === 'ghost') continue;
         // A Route Post's arrival time: to an opponent only once its warning shows (art.js ROUTE_CUE, 2.2 s ahead), so the
         // transfer is not known earlier than the cue shows it; to its owner, allies and spectators as it is set.
         if (OWN.has(k) && !P.all && !friendly(x.team, P.side)) continue;

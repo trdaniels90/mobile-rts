@@ -3836,7 +3836,9 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
 - **Online** (netcore `snapshot`): units, shots, effects, sounds and ore go only where the player has live sight. An enemy unit
   leaving it is taken off the player's copy (`r`) and sent whole again when seen; an enemy structure out of sight gets no news (the
   copy is the player's last-known picture) and its removal is sent only once its ground is in sight. `s.sw` carries the player's
-  reconnaissance (G.sweeps) so their copy can dim the fog the same way. The guest's copy itself needs no memory. Marks on the
+  reconnaissance (G.sweeps) so their copy can dim the fog the same way. The guest's copy itself needs no memory: a copy
+  started afresh (a reconnect or a resync) is sent the side's remembered structures from `G.mem` as remembered (their health then,
+  destroyed ones too), not as they are now. Marks on the
   ground (what a death leaves: wrecks, bodies, scorch and craters) are still relayed on uncovered ground, as before: each goes once,
   so one made out of sight must still reach the copy (it shows under the dim fog, as in single player).
 - **Drawing** (ui.js): `fogCur` holds each cell's drawn darkness and moves to its aim (255 / FOG_DIM / 0) over `FOG_FADE` 0.5 s
