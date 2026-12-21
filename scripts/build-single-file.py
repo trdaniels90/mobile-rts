@@ -8,6 +8,8 @@ Useful for hosts that serve a single page, such as a Claude artifact.
 --replays=<list.json>: a private preview with replays published beside the page (replay.js PREVIEW): the Replays page lists
   these instead of the public ones (a claude.ai artifact cannot reach Supabase). The list: rows as the `replays` table's, each
   with `file`, the .rhr's path beside the page (or the .rhr in base64 as `<name>.b64.txt`: an artifact serves no .rhr).
+--offline: a private single-player preview (owner's phone evaluation): RH_BUILD.offline, no online play, no match reports, and a
+  Content-Security-Policy that lets the page reach only its own address (no game server, no Supabase, no web fonts).
 Every build carries window.RH_BUILD: the git commit and branch it was made from, and when.
 """
 import json
@@ -21,6 +23,7 @@ root = pathlib.Path(__file__).resolve().parent.parent
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 diag = '--diag' in sys.argv
 pctest = '--pctest' in sys.argv
+offline = '--offline' in sys.argv
 rp = next((a.split('=', 1)[1] for a in sys.argv[1:] if a.startswith('--replays=')), None)
 def git(*a):
     try: return subprocess.run(['git', *a], cwd=root, capture_output=True, text=True).stdout.strip()
@@ -28,6 +31,7 @@ def git(*a):
 dirty = bool(git('status', '--porcelain', '--', 'src', 'index.html', 'style.css'))
 build = {'commit': git('rev-parse', '--short', 'HEAD') + ('+dirty' if dirty else ''), 'branch': git('rev-parse', '--abbrev-ref', 'HEAD'),
          'built': datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%MZ'), 'diag': diag, 'pctest': pctest}
+if offline: build['offline'] = True
 if rp: build['replays'] = json.loads(pathlib.Path(rp).read_text())
 import json
 html = (root / 'index.html').read_text()
@@ -43,13 +47,15 @@ css = re.sub(r'url\((hud/[a-z]+/[a-z0-9-]+\.webp)\)', lambda m: 'url(data:image/
 scripts = re.findall(r'<script src="([^"]+)"></script>', html)
 js = '\n'.join((root / src).read_text() for src in scripts)
 
+csp = ('<meta http-equiv="Content-Security-Policy" content="default-src \'self\' data: blob: \'unsafe-inline\' \'unsafe-eval\'; connect-src \'self\' data: blob:">'
+       if offline else f'<link rel="stylesheet" href="{fonts}">')
 # A doctype and the character set first: the page has symbols (stars, arrows) that a server sending text/html with no charset
 # would otherwise show garbled. (claude.ai sends UTF-8 itself; a plain web server, as for a local package, may not.)
 out = f'''<!DOCTYPE html>
 <meta charset="utf-8">
 <title>Red Horizon</title>
 <meta name="description" content="Allies versus Soviets real-time strategy for iPhone and web browsers.">
-<link rel="stylesheet" href="{fonts}">
+{csp}
 <style>
 {css}
 </style>

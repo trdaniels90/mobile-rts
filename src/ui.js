@@ -708,7 +708,8 @@
   };
   UIBridge.replayLeave = () => { endPlace(); startGame(); showMenu('start'); };
   UIBridge.ran = () => {};
-  $('onlineBtn').addEventListener('click', () => Online.open(faction));
+  // (a private offline preview, build-single-file.py --offline: no online play; the page cannot reach any other address anyway)
+  $('onlineBtn').addEventListener('click', () => { if (window.RH_BUILD && RH_BUILD.offline) { alert('Online play is off in this private preview: it is single player only.'); return; } Online.open(faction); });
 
   // A mission the player starts (not the battle behind the menu): reported anonymously, see report.js.
   function startMission() {
@@ -4096,7 +4097,7 @@ function draw() {
     ui.selbar.hidden = false;
     if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
     const one = sel.length === 1 ? sel[0] : null;
-    ui.selName.textContent = one ? ((one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (lastSeen(one) ? ' · LAST SEEN' : '') + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
+    ui.selName.textContent = one ? ((lastSeen(one) ? 'LAST SEEN · ' : '') + (one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
     const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
     ui.selHp.style.setProperty('--p', Math.max(0, hp));
     ui.selHp.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';

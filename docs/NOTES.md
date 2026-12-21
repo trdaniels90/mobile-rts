@@ -3846,16 +3846,39 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   it changes. `fogGhosts()` draws remembered structures out of sight (also on the radar), `fogOre()` the remembered ore; enemy
   units, shots and effects are drawn in live sight only (the player's own markers anywhere: `FX_ANYWHERE`). A tap on a remembered
   structure still standing picks the structure (so attack orders work); one since destroyed is not picked.
-- **Measured (headless, AI against AI, seeds 9, 21, 33, 30 minutes, against the unchanged candidate):** both computers still find
+- **Measured at R1 (headless, AI against AI, seeds 9, 21, 33, 30 minutes, against the unchanged candidate):** both computers still find
   and fight each other; kills 518 / 459 / 484 (candidate 329 / 529 / 506); structures destroyed 24 / 24 / 18 (candidate 1 / 6 / 7).
   The computer reaches bases more often under the fog: a balance effect for the owner to judge.
-- **Known limits:** selecting a remembered structure still standing shows its live details (health) in the selection panel; the
-  computer drops a remembered structure from its targets once it is destroyed even out of sight (it filters on `alive`); corpses,
-  wrecks and scorch marks out of sight are still drawn under the dim fog.
-- Tests: `tools/sim/fog-dynamic.js` (new), `tools/sim/fog-fairness.js` cases 2-3 and 4 changed with the model (their old text said
-  the opposite rule); `tools/sim/command-contract.js`'s scene now drops the live-sight cache after placing its units (the world
-  does not run there) and checks its enemy tanks are in sight, not only on uncovered ground. Screenshots and an MP4 are in the
-  private evidence.
+- **R2 (2026-12-21, owner's Phase 2.14 B1-B12, same branch):**
+  - **Memory as data:** `fogCopy`/`fogClone` make each record a deep copy of its own (nested objects and arrays copied, no entity
+    references), refreshed in place while in sight and marked `alive = false` and dropped when found gone (`fogForget`), so an
+    order holding a record learns it. Houses are remembered like structures; walls and gates in `G.wallMem[ally]` (`{w, t, h}`),
+    ore in `G.oreMem`. Sold, captured, destroyed or rebuilt out of sight: as last seen until looked at.
+  - **Orders and fire:** an attack (or engineer) order on a remembered structure is the same whether it still stands or not
+    (`fogResolve`): the units drive to where it was seen; nothing fires at a structure out of live sight (`fogBlocks`: `shoot`,
+    `acquire`, `engage`); in sight the record gives way to the structure, or the order ends if it is gone. Online the guest may
+    order onto a remembered record (`memEnt` in the netcore validators). The pathfinder still steers on the true ground (a
+    footprint free again can bend a path by a pixel when the units are within about 12 cells: tools/sim/fog-r2.js reports it).
+  - **The computer** plans from `knownStructures(team)` (memory, or live and visible), counts enemy aircraft and ships as seen in
+    the last 120 s (`aiSeenCount`), and reads enemy units through `sideSees`; it may go and look at a remembered spot.
+  - **Glimpses** per watching alliance (`src.glimA[ally]`): one shooter firing on two alliances gives each its own.
+  - **Online, what a guest is told:** marks on the ground (scorch, craters, dug ones too, rubble, wrecks, aftermath) wait per
+    player in `P.markWait` (newest `MARK_WAIT` 4000) until their spot is in live sight, then go once; shots and sounds of a fight
+    out of sight never; walls, houses and ore as last seen (a reconnect too); a camouflaged structure closing again goes by id
+    alone (`r`). Spectators, replay recorders and a beaten player watching get everything. Single player the same (`G.markWait`,
+    art.js `MARK_FNS`; aftermath items carry `a.sa`, a bit per alliance that has seen them, `1 << (ally & 31)`).
+  - **Drawing:** every change of level takes `FOG_FADE` 0.5 s whatever its size, a reversal turns from the value drawn now
+    (`fogVal`/`fogAim`/`fogRate`); the guest draws its own live sight (`fogLive` uses `liveSight(G.me)` on a guest's copy too)
+    while what is shown stays the host's decision. A remembered structure selected reads **LAST SEEN** first in its name (also on a
+    guest's copy: an enemy structure out of its live sight, ui.js `lastSeen`); hulks and falling things in live sight only.
+  - **Private phone preview:** `python3 scripts/build-single-file.py <out> --offline` (RH_BUILD.offline: no online play, no match
+    reports, a Content-Security-Policy keeping the page on its own address; the web fonts are not loaded).
+  - **Known limits:** bridges (`G.spans`) are still relayed to everyone; a co-op battle's kept marks go back on reconnect whole; a
+    dug crater's height change applies at once in single player (the mark waits, the ground does not); replays record the
+    spectator's view.
+- Tests: `tools/sim/fog-dynamic.js`, `tools/sim/fog-r2.js` (R2, 30 checks), `tools/sim/fog-r2-ui.js` (browser, host and guest
+  pages through the game server), `tools/sim/fog-fairness.js` (case 9: no marks from a fight out of sight),
+  `tools/sim/fog-r2-perf.js` (cost apart from drawing), `tools/sim/fog-ai-study.js` (paired computer battles). Evidence is private.
 
 ## Fog of war over raised ground: no grid lines (2026-11-29, looks only, both modes)
 
