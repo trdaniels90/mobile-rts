@@ -108,7 +108,14 @@ const hashDir = (d) => Object.fromEntries(fs.readdirSync(d).sort().map((f) => [f
     await A.waitForFunction(() => Net.lobby && Net.lobby.code && Net.lobby.connected, null, { timeout: 30000 });
     const code = await A.evaluate(() => Net.lobby.code);
     await B.click(`[data-on=joinroom][data-v="${code}"]`, { timeout: 20000 });
-    await A.waitForSelector('[data-on=start]', { timeout: 20000 }); await A.evaluate(() => document.querySelector('[data-on=start]').click());
+    // (Phase 2.14: the Start button is drawn, disabled, before the guest is seated; a DOM click on it then does nothing (net.js
+    // startBattle sends 'go' only once the server says the room is ready) and the battle never began: both pages stayed on the menu's
+    // G, me:0 and t:0. The click now waits for the server's ready lobby with both players seated, and its state is printed.)
+    await A.waitForFunction(() => Net.lobby && Net.lobby.ready && !!document.querySelector('[data-on=start]:not([disabled])'), null, { timeout: 60000 });
+    const seated = await A.evaluate(() => (Net.lobby.slots || []).map((x) => (x.ai ? 'ai' : x.name ? 'player' : 'open') + ':' + x.faction).join(', '));
+    await B.waitForFunction(() => Net.lobby && Net.lobby.connected && Net.lobby.me === 'guest', null, { timeout: 20000 });
+    say(`lobby ready before Start: ${seated}; guest connected`);
+    await A.evaluate(() => document.querySelector('[data-on=start]').click());
     const ran = await Promise.all([A, B].map((P) => P.waitForFunction(() => Net.role && G && G.entities.length > 0 && G.t > 1, null, { timeout: 180000 }).then(() => true).catch(() => false)));
     const ga = await A.evaluate(() => ({ v: VERSION, via: Net.lobby.via, me: G.me, t: G.t })), gb = await B.evaluate(() => ({ v: VERSION, via: Net.lobby.via, me: G.me, t: G.t }));
     await A.waitForTimeout(6000); const gb2 = await B.evaluate(() => G.t);
