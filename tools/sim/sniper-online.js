@@ -57,7 +57,8 @@ const { chromium } = require('playwright');
   code = await A.evaluate(() => Net.lobby.code);
   await B.click(`[data-on=joinroom][data-v="${code}"]`, { timeout: 15000 });
   await A.waitForSelector('[data-on=start]', { timeout: 15000 });
-  await A.evaluate(() => document.querySelector('[data-on=start]').click());   // (a Playwright click waited on the busy page)
+  const lob = await startWhenReady(A, 60000);   // (a DOM click from a timer: a Playwright click waited on the busy page)
+  console.log(`  lobby ready at Start: ${JSON.stringify(lob)}`);
   for (const P of [A, B]) for (let i = 0; ; i++) {   // (the battle loads; a page dropped meanwhile voids the session)
     if (await P.evaluate(() => Net.role === 'guest' && typeof G === 'object' && !!G && G.entities.length > 0)) break;
     if (drops !== d0) { console.log('void: a page dropped while the battle loaded'); throw VOID; }
@@ -172,3 +173,22 @@ const { chromium } = require('playwright');
   check(!errs.length, `no page errors${errs.length ? ': ' + errs.slice(0, 3).join(' | ') : ''}`);
   }
 })().catch((e) => { console.error(e); console.log('FAIL'); process.exit(1); });
+
+// Start, pressed only when the lobby is ready (Phase 2.15 A2, as rollback-rehearsal.js in 2.14 A1): the readiness check and the click
+// happen in one task on the page (a timer, so a busy page never blocks the test), and what the lobby held at that moment is returned.
+// Server lobby: connected, the server's ready (both players seated) and Start enabled. Phone to phone: connected with a guest.
+async function startWhenReady(P, ms, p2p) {
+  await P.evaluate((p2p) => {
+    window.__rhStart = null; const t0 = performance.now();
+    const tick = () => {
+      const L = window.Net && Net.lobby, b = document.querySelector('[data-on=start]:not([disabled])');
+      const ready = !!L && (p2p ? !!(L.connected && L.guest) : !!(L.via === 'server' && L.connected && L.ready));
+      if (!(ready && b)) { setTimeout(tick, 50); return; }
+      const st = { via: L.via, ready: !!L.ready, players: L.players, slots: (L.slots || []).map((x) => (x.ai ? 'ai' : x.name ? 'player' : 'open') + ':' + x.faction).join(', '), waitedMs: Math.round(performance.now() - t0) };
+      b.click(); window.__rhStart = st;
+    };
+    setTimeout(tick, 0);
+  }, !!p2p);
+  await P.waitForFunction(() => window.__rhStart, null, { timeout: ms });
+  return P.evaluate(() => window.__rhStart);
+}
