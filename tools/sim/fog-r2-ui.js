@@ -115,17 +115,26 @@ const E = require('./lib/release-env.js');
   for (const id of sc.tanks) put(id, sc.home.x, sc.home.y);
   put(sc.scout, sc.home.x, sc.home.y); await wait(1500);
   const s2 = sample(cRf, 1500); await wait(100); put(sc.scout, sc.look.x, sc.look.y); fades.rememberedToLive = await s2; await wait(800);
-  const s3 = sample(cRf, 2000); await wait(100); put(sc.scout, sc.home.x, sc.home.y);
-  // (back as soon as the guest's own drawing has begun to darken that cell: the reversal comes mid-fade whatever the frame rate)
-  for (let i = 0; i < 40; i++) { const v = await B.evaluate((c) => __ps.fogCell(c), cRf); if (v > 15) break; await wait(50); }
-  put(sc.scout, sc.look.x, sc.look.y); fades.reversal = await s3;
+  // Reversal: the scout leaves and is sent back the moment the guest's own drawing begins to darken the cell. The guest learns of
+  // each move a round trip later (the server's tick and snapshot: about 0.4 s here), so the return can arrive after the fade is
+  // done; such a try shows no reversal and another is made (up to 4), each reported.
+  const dimV = await B.evaluate(() => Math.round(255 * FOG_DIM)), tries = [];
+  for (let k = 0; k < 4; k++) {
+    const s3 = sample(cRf, 2200); await wait(100); put(sc.scout, sc.home.x, sc.home.y);
+    for (let i = 0; i < 60; i++) { const v = await B.evaluate((c) => __ps.fogCell(c), cRf); if (v > 0) break; await wait(25); }
+    put(sc.scout, sc.look.x, sc.look.y); const L = await s3; tries.push(L); fades.reversal = L;
+    if (Math.max(...L.map((v) => v[1])) < dimV) break;
+    await wait(800);
+  }
+  fades.reversalTries = tries.map((L) => Math.max(...L.map((v) => v[1])));
   const dim = await B.evaluate(() => Math.round(255 * FOG_DIM));
   const T = { unexploredToLive: took(fades.unexploredToLive, 255, 0), liveToRemembered: took(fades.liveToRemembered, 0, dim), rememberedToLive: took(fades.rememberedToLive, dim, 0) };
   const rv = fades.reversal, peak = Math.max(...rv.map((v) => v[1])), back = rv.length && rv[rv.length - 1][1];
   const fps = (L) => (L.length / (L[L.length - 1][0] / 1000)).toFixed(0);
   console.log('fade times (s)', JSON.stringify(T), 'frames/s on B', fps(fades.liveToRemembered));
   check(Object.values(T).every((t) => t !== null && t >= 0.4 && t <= 0.7), `fades on the guest each take about 0.5 s (${Object.entries(T).map(([k, v]) => k + ' ' + v).join(', ')}; a frame is about ${Math.round(1000 / fps(fades.liveToRemembered))} ms here)`);
-  check(peak > 5 && peak < dim && back === 0, `a reversal mid-fade turns from where it is drawn (rose to ${peak} of ${dim}, then back to ${back}, no jump)`);
+  const steps = rv.slice(1).map((v, i) => Math.abs(v[1] - rv[i][1]) / Math.max(1, v[0] - rv[i][0]) * 1000), maxRate = Math.max(...steps);
+  check(peak > 5 && peak < dim && back === 0 && maxRate <= dim / 0.5 * 1.25 + 1, `a reversal mid-fade turns from where it is drawn (rose to ${peak} of ${dim}, then back to ${back}; never faster than ${Math.round(maxRate)} a second, the fade's own rate ${Math.round(dim / 0.5)}: no jump; tries' peaks ${JSON.stringify(fades.reversalTries)})`);
   fs.writeFileSync(path.join(out, 'fades.json'), JSON.stringify({ dim, times: T, samples: fades }, null, 1));
   const errs = A.errs.concat(B.errs), srvErr = (R().errors || []).length;
   check(!errs.length && !srvErr, `no page errors (${JSON.stringify(errs.slice(0, 3))}) and none on the server (${srvErr})`);
