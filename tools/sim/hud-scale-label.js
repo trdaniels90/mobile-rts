@@ -38,6 +38,7 @@ const CONFIGS = [
   ['w4k150', '4K, Windows 150%', 2560, 1440, 1.5],
   ['w4k200', '4K, Windows 200% (DPR alone: 1920x1080 CSS at 2)', 1920, 1080, 2],
   ['d1080x15', 'DPR alone: 1920x1080 CSS at 1.5 (2880x1620)', 1920, 1080, 1.5],
+  ['n1024', '5:4 monitor, 1280x1024 at Windows 100% (the 22% width rule)', 1280, 1024, 1],
 ].filter((c) => !opt('configs') || opt('configs').split(',').includes(c[0]));
 const SCALES = ['auto', '100', '125', '150'];
 const SHOT_CFG = ['n1080', 'n1440', 'n4k', 'w720'];
@@ -46,6 +47,7 @@ let ok = true;
 const check = (good, msg) => { ok = ok && !!good; console.log(`${good ? 'ok  ' : 'BAD '} ${msg}`); };
 // The factor formula, written out apart from ui.js (as pc-hud-audit's expK): asked k, window w x h.
 const expK = (k, w, h) => { if (k <= 1) return k; const sbw = Math.min(420, Math.max(262, 0.28 * h)), hu = Math.min(1.4, Math.max(0.86, 0.000926 * h)), rel = Math.max(sbw / (0.28 * h), hu / (0.000926 * h)); return Math.round(Math.max(1, Math.min(k, 0.22 * w / sbw, 1.2 / rel)) * 1000) / 1000; };
+const expBy = (k, w, h) => { if (k <= 1) return null; const sbw = Math.min(420, Math.max(262, 0.28 * h)), hu = Math.min(1.4, Math.max(0.86, 0.000926 * h)), rel = Math.max(sbw / (0.28 * h), hu / (0.000926 * h)), W = 0.22 * w / sbw, T = 1.2 / rel, o = Math.max(1, Math.min(k, W, T)); return o < k ? (W <= T ? 'width' : 'height') : null; };
 const autoK = (w, h, dpr) => (Math.max(h, w * 9 / 16) * dpr >= 2000 && dpr < 1.2 ? 1.25 : 1);   // (screen = viewport)
 const wantLabel = (sc, req, eff) => { const R = Math.round(req * 100), E = Math.round(eff * 100);
   if (R !== E) return 'Interface scale: ' + (sc === 'auto' ? 'Auto ' : '') + `${R}% · ${E}% effective`;
@@ -112,7 +114,7 @@ const wantTitle = (req, eff, by) => { const R = Math.round(req * 100), E = Math.
       const factorOk = Math.abs(hk - i.effective) < 1e-9 && Math.abs(i.effective - eK) < 1e-9 && (!ref || Math.abs(hk - ref[0]) < 1e-9);
       const cardOk = !ref || card === ref[1];
       const lim = i.effective < i.requestedK - 1e-9;
-      const infoOk = i.hud4 === true && i.requested === (sc === 'auto' ? 'auto' : +sc / 100) && Math.abs(i.requestedK - reqK) < 1e-9 && i.css.w === w && i.css.h === h && Math.abs(i.dpr - dpr) < 1e-9 && (lim ? (i.limitedBy === 'width' || i.limitedBy === 'height') : i.limitedBy === null);
+      const infoOk = i.hud4 === true && i.requested === (sc === 'auto' ? 'auto' : +sc / 100) && Math.abs(i.requestedK - reqK) < 1e-9 && i.css.w === w && i.css.h === h && Math.abs(i.dpr - dpr) < 1e-9 && (lim ? (i.limitedBy === 'width' || i.limitedBy === 'height') : i.limitedBy === null) && i.limitedBy === expBy(reqK, w, h);
       const labelOk = s.label === wantLabel(sc, reqK, i.effective) && s.title === wantTitle(reqK, i.effective, i.limitedBy);
       const row = { config: id, what, css: `${w}x${h}`, dpr, physical: `${Math.round(w * dpr)}x${Math.round(h * dpr)}`, scale: sc, hk: s.hk, info: i, label: s.label, card, longTab, p212: ref ? { hk: ref[0], card: ref[1] } : null, formulaK: eK, factorOk, cardOk, infoOk, labelOk };
       rows.push(row);
