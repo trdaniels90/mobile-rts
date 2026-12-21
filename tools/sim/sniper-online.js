@@ -181,14 +181,15 @@ async function startWhenReady(P, ms, p2p) {
   await P.evaluate((p2p) => {
     window.__rhStart = null; const t0 = performance.now();
     const tick = () => {
-      const L = window.Net && Net.lobby, b = document.querySelector('[data-on=start]:not([disabled])');
+      const L = typeof Net !== 'undefined' && Net.lobby, b = document.querySelector('[data-on=start]:not([disabled])'), any = document.querySelector('[data-on=start]');
       const ready = !!L && (p2p ? !!(L.connected && L.guest) : !!(L.via === 'server' && L.connected && L.ready));
-      if (!(ready && b)) { setTimeout(tick, 50); return; }
+      if (!(ready && b)) { window.__rhStartLast = { via: L && L.via, connected: !!(L && L.connected), ready: !!(L && L.ready), guest: !!(L && L.guest), start: any ? (any.disabled ? 'disabled' : 'enabled') : 'none' }; setTimeout(tick, 50); return; }
       const st = { via: L.via, ready: !!L.ready, players: L.players, slots: (L.slots || []).map((x) => (x.ai ? 'ai' : x.name ? 'player' : 'open') + ':' + x.faction).join(', '), waitedMs: Math.round(performance.now() - t0) };
       b.click(); window.__rhStart = st;
     };
     setTimeout(tick, 0);
   }, !!p2p);
-  await P.waitForFunction(() => window.__rhStart, null, { timeout: ms });
+  try { await P.waitForFunction(() => window.__rhStart, null, { timeout: ms }); }
+  catch (e) { throw new Error(`Start: the lobby never became ready in ${ms} ms; last seen ${JSON.stringify(await P.evaluate(() => window.__rhStartLast).catch(() => null))}`); }
   return P.evaluate(() => window.__rhStart);
 }
