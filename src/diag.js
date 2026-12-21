@@ -872,7 +872,7 @@ const DiagProf = (() => {
   let W = null;
   function fresh(label) {
     return { label: label || null, t0: now(), gaps: [], cpu: [], gpu: [], late: [], layout: [], sum: {}, n: 0, dims: {}, loaf: [], lt: { n: 0, ms: 0 }, heap: [], gcN: 0, gcMB: 0,
-      calls: [], up: [], upB: [], upK: {}, bufB: [], timed: 0, ents0: ents(), pic0: picMB(), dec: { n: 0, ms: [] }, atl0: atlNow() };
+      calls: [], up: [], upB: [], upK: {}, spk: [], prevF: null, bufB: [], timed: 0, ents0: ents(), pic0: picMB(), dec: { n: 0, ms: [] }, atl0: atlNow() };
   }
   const add = (o, k, v) => { if (v) o[k] = (o[k] || 0) + v; };
   // ---- the game's global functions, wrapped once the game has loaded (classic scripts: their top-level functions are properties
@@ -1017,7 +1017,7 @@ const DiagProf = (() => {
       w.late.push(Math.max(0, tIn - t - (upd || 0) - (drw || 0) - (oth || 0)));
       add(w.sum, 'upd', upd); add(w.sum, 'drw', drw); add(w.sum, 'oth', oth);
       if (sim) for (const k in sim) add(w.sum, 'sim.' + k, sim[k]);
-      if (hud) { add(w.sum, 'hud.sidebar', hud.sidebar); add(w.sum, 'hud.radar', hud.radar); }
+      if (hud) { add(w.sum, 'hud.sidebar', hud.sidebar); add(w.sum, 'hud.radar', hud.radar); if (hud.sidebar > (w.sbMax || 0)) w.sbMax = hud.sidebar; if (hud.radar > (w.rdMax || 0)) w.rdMax = hud.radar; }
       if (typeof drawParts === 'object') for (const k in drawParts) add(w.sum, 'dp.' + k, drawParts[k]);
       for (const k in fn) { add(w.sum, 'fn.' + k, fn[k]); add(w.sum, 'fnN.' + k, fnN[k]); }
       if (typeof spriteMs === 'number') { add(w.sum, 'sprite.ms', spriteMs); add(w.sum, 'sprite.n', spriteN); }
@@ -1025,6 +1025,13 @@ const DiagProf = (() => {
       if (typeof GLR === 'object' && GLR) { add(w.sum, 'gl.gameCalls', GLR.calls || 0); add(w.sum, 'gl.quads', GLR.quads || 0); if (GLR.gpuMs != null) w.gpu.push(GLR.gpuMs); }
       if (performance.memory) { const h = performance.memory.usedJSHeapSize / 1048576, p = w.heap.length ? w.heap[w.heap.length - 1] : null; w.heap.push(h); if (p != null && p - h > 1) { w.gcN++; w.gcMB += p - h; } }
       const dk = resKey(); w.dims[dk] = (w.dims[dk] || 0) + 1;
+      // slow frames (the 1% lows): this frame's parts kept when its interval is 1.8x the window's running mean and over 20 ms. The
+      // interval ends at this frame's start, so the previous frame's parts (prevF) are kept beside it: either can hold the cause.
+      const curF = { upd: r1(upd), drw: r1(drw), oth: r1(oth), lay: r1(lay), sb: hud ? r1(hud.sidebar) : null, spr: typeof spriteMs === 'number' ? r1(spriteMs) : null, up: glTexN, upMB: r2(glTexB / 1048576), calls: glDraw,
+        gpu: typeof GLR === 'object' && GLR && GLR.gpuMs != null ? r1(GLR.gpuMs) : null, heapD: w.heap.length > 1 ? r1(w.heap[w.heap.length - 1] - w.heap[w.heap.length - 2]) : null };
+      const runMean = w.gaps.reduce((a, b) => a + b, 0) / w.gaps.length;
+      if (w.n > 5 && gap > 20 && gap > 1.8 * runMean) { w.spk.push({ gap: r1(gap), prev: w.prevF, cur: curF }); if (w.spk.length > 60) { w.spk.sort((a, b) => b.gap - a.gap); w.spk.length = 30; } }
+      w.prevF = curF;
       w.timed += timedCalls;
       w.dec.n += decN; while (decMs.length) w.dec.ms.push(decMs.shift());
     }
@@ -1066,7 +1073,7 @@ const DiagProf = (() => {
     o.draw = { units, byFaction: fac, structure: { ms: per('fn.draw.structure'), drawn: r1((w.sum['fnN.draw.structure'] || 0) / n) }, foundation: per('fn.draw.foundation'), tree: { ms: per('fn.draw.tree'), drawn: r1((w.sum['fnN.draw.tree'] || 0) / n) },
       water: per('fn.draw.water'), smoke: per('fn.draw.smoke'), fxOver: per('fn.draw.fxOver'), treeShadows: r2(per('fn.draw.treeShadowBlocks') + per('fn.draw.treeShadows')),
       spritesMade: { ms: per('sprite.ms'), n: per('sprite.n') }, note: 'drawUnit and drawStructure include their shadows and the WebGL recording; the GPU work is not in these' };
-    o.hud = { sidebar: per('hud.sidebar'), radar: per('hud.radar') };
+    o.hud = { sidebar: per('hud.sidebar'), sidebarMax: r1(w.sbMax || 0), radar: per('hud.radar'), radarMax: r1(w.rdMax || 0) };
     const cl = w.calls.slice().sort((a, b) => a - b), ub = w.upB.slice().sort((a, b) => a - b);
     o.gl = { drawCalls: r1(avg(w.calls)), drawCallsP95: pct(cl, 0.95), instanced: r1((w.sum['gl.inst'] || 0) / n), gameCalls: r1((w.sum['gl.gameCalls'] || 0) / n), quads: Math.round((w.sum['gl.quads'] || 0) / n),
       texUploads: r2(avg(w.up)), texUploadMB: r2(avg(w.upB) / 1048576), texUploadMBp95: r2(pct(ub, 0.95) / 1048576), framesWithUpload: Math.round(w.up.filter((x) => x > 0).length / n * 100), bigUploads1MB: (w.sum['gl.texBig'] || 0),
@@ -1090,6 +1097,7 @@ const DiagProf = (() => {
     } else o.pacing = { refreshHz: null, note: 'not estimated yet' };
     o.longFrames = { loaf: P.loafSupported ? w.loaf.length : 'unsupported', loafTop: w.loaf.slice().sort((a, b) => b.ms - a.ms).slice(0, 3), longtasks: P.longtaskSupported ? w.lt.n : 'unsupported', longtaskMs: Math.round(w.lt.ms),
       gcFalls: performance.memory ? w.gcN : 'no performance.memory', gcFallMB: r1(w.gcMB), heapMB: w.heap.length ? r1(w.heap[w.heap.length - 1]) : null };
+    o.slowFrames = w.spk.slice().sort((a, b) => b.gap - a.gap).slice(0, 8);
     o.portraits = { decodeCalls: w.dec.n, decodeResolveMsP50: r1(pct(w.dec.ms.slice().sort((a, b) => a - b), 0.5)), heldMB0: w.pic0, heldMB: picMB() };
     o.counts = { onScreen: { units: r1((w.sum['dp.nUnit'] || 0) / n), structures: r1((w.sum['dp.nBld'] || 0) / n), trees: r1((w.sum['dp.nTree'] || 0) / n), effects: r1((w.sum['dp.nFx'] || 0) / n) }, start: w.ents0, end: ents() };
     o.resolution = { css: innerWidth + 'x' + innerHeight, devicePixelRatio: devicePixelRatio || 1, screen: screen.width + 'x' + screen.height, physicalEstimate: Math.round(screen.width * (devicePixelRatio || 1)) + 'x' + Math.round(screen.height * (devicePixelRatio || 1)),
@@ -1108,9 +1116,9 @@ const DiagProf = (() => {
     L.push(`${pad}profile: frame ${o.frame.avgMs} ms (p95 ${o.frame.p95}); main-thread JS ${m.jsAvg} ms = sim ${m.sim} + draw ${m.draw} + hud/rest ${m.hudAndRest} + style/layout ${m.styleLayout}; before frame ${m.beforeFrame}; outside JS ${m.outside}`);
     L.push(`${pad}  sim/step-sum: grid ${s.perFrame.grid} units ${s.perFrame.units} collide ${s.perFrame.collide} proj ${s.perFrame.proj} pathQ ${s.perFrame.pathQueue} (findPath ${s.wrapped.findPath}, ${s.wrapped.findPathCalls}/frame) prod ${s.perFrame.prod} ai+timers ${s.perFrame.aiTimersFog} (aiThink ${s.wrapped.aiThink}, groups ${s.wrapped.launchGroups}, fog ${s.wrapped.fog}) fx ${s.perFrame.effects}; ${s.steps} steps/frame`);
     L.push(`${pad}  draw: ` + Object.entries(d).filter(([k]) => !/^n[A-Z]/.test(k)).map(([k, v]) => k + ' ' + v).join(' ') + ` | units inf ${u.inf ? u.inf.ms + '/' + u.inf.drawn : '-'} veh ${u.veh ? u.veh.ms + '/' + u.veh.drawn : '-'} air ${u.air ? u.air.ms + '/' + u.air.drawn : '-'} (ms/drawn)` +
-      ` | by faction ${Object.entries(o.draw.byFaction).map(([k, v]) => k + ' ' + v.ms + '/' + v.drawn).join(' ')} | structures ${o.draw.structure.ms}/${o.draw.structure.drawn} | water ${o.draw.water} smoke ${o.draw.smoke} fx-over ${o.draw.fxOver} tree shadows ${o.draw.treeShadows} | sprites made ${o.draw.spritesMade.ms} ms (${o.draw.spritesMade.n}) | hud sidebar ${o.hud.sidebar} radar ${o.hud.radar}`);
+      ` | by faction ${Object.entries(o.draw.byFaction).map(([k, v]) => k + ' ' + v.ms + '/' + v.drawn).join(' ')} | structures ${o.draw.structure.ms}/${o.draw.structure.drawn} | water ${o.draw.water} smoke ${o.draw.smoke} fx-over ${o.draw.fxOver} tree shadows ${o.draw.treeShadows} | sprites made ${o.draw.spritesMade.ms} ms (${o.draw.spritesMade.n}) | hud sidebar ${o.hud.sidebar} (max ${o.hud.sidebarMax}) radar ${o.hud.radar} (max ${o.hud.radarMax})`);
     L.push(`${pad}  gl: ${o.gl.drawCalls} draw calls/frame (p95 ${o.gl.drawCallsP95}), ${o.gl.textureBinds} texture binds, ${o.gl.quads} quads; atlas ${o.gl.atlas ? 'pages emptied ' + o.gl.atlas.pagesEmptied + ', own-texture draws ' + o.gl.atlas.ownTextureDraws + ', own textures ' + o.gl.atlas.ownTextures : '-'}; tex uploads ${o.gl.texUploads}/frame ${o.gl.texUploadMB} MB (p95 ${o.gl.texUploadMBp95}, ${o.gl.framesWithUpload}% of frames, ${o.gl.bigUploads1MB} over 1 MB); buffers ${o.gl.bufMB} MB/frame; biggest: ${(o.gl.uploadsBySize || []).slice(0, 3).join('; ')}; GPU ${o.gpu.avgMs != null ? o.gpu.avgMs + ' ms (p95 ' + o.gpu.p95 + ')' : 'timer unavailable'}`);
-    L.push(`${pad}  bound: main thread ${o.bound.mainThreadPct}% GPU ${f(o.bound.gpuPct)}% neither ${o.bound.neitherPct}%; pacing ${o.pacing.refreshHz ? '@' + o.pacing.refreshHz + ' Hz ' + Object.entries(o.pacing.refreshesPerFramePct).map(([k, v]) => k + 'x ' + v + '%').join(' ') : 'n/a'}; long frames ${o.longFrames.loaf}, long tasks ${o.longFrames.longtasks}, heap falls ${o.longFrames.gcFalls}; overhead ~${o.overhead.estMsPerFrame} ms/frame`);
+    L.push(`${pad}  bound: main thread ${o.bound.mainThreadPct}% GPU ${f(o.bound.gpuPct)}% neither ${o.bound.neitherPct}%; pacing ${o.pacing.refreshHz ? '@' + o.pacing.refreshHz + ' Hz ' + Object.entries(o.pacing.refreshesPerFramePct).map(([k, v]) => k + 'x ' + v + '%').join(' ') : 'n/a'}; slow frames ${o.slowFrames.length ? o.slowFrames.slice(0, 3).map((x) => x.gap + 'ms[js ' + r1(x.prev ? x.prev.upd + x.prev.drw + x.prev.oth : 0) + '/' + r1(x.cur.upd + x.cur.drw + x.cur.oth) + (x.prev && x.prev.spr ? ' spr ' + x.prev.spr : '') + (x.prev && x.prev.heapD < -1 ? ' gc' : '') + ']').join(' ') : 'none'}; long frames ${o.longFrames.loaf}, long tasks ${o.longFrames.longtasks}, heap falls ${o.longFrames.gcFalls}; overhead ~${o.overhead.estMsPerFrame} ms/frame`);
     const h = o.resolution.hud || {};
     L.push(`${pad}  resolution: CSS ${o.resolution.css} DPR ${o.resolution.devicePixelRatio}; internal ${o.resolution.internal.join('; ')}; HUD ${h.hud} setting ${f(h.setting)} factor ${f(h.k)} sidebar ${f(h.sidebarPx)} px${h.info ? ' ' + JSON.stringify(h.info) : ''}; on screen: ${o.counts.onScreen.units} units ${o.counts.onScreen.structures} structures ${o.counts.onScreen.trees} trees ${o.counts.onScreen.effects} fx`);
     return L.join('\n');
