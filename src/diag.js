@@ -494,7 +494,10 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
     try { queue = JSON.parse(localStorage.getItem('rh-diag-q') || '[]') || []; } catch (_) { queue = []; }
     const saveQ = () => { try { let q = queue.slice(-Q_MAX); let j = JSON.stringify(q); while (j.length > 1500000 && q.length > 1) { q = q.slice(1); j = JSON.stringify(q); } localStorage.setItem('rh-diag-q', j); } catch (_) {} };
     try {
-      if (window.claude && typeof window.claude.use === 'function') {
+      // (a private offline preview, build-single-file.py --offline: nothing leaves the device, not even to the artifact's own
+      // database; Export and Save to file only)
+      if (window.RH_BUILD && window.RH_BUILD.offline) dbState = 'offline preview: kept on the device, use Export or Save to file';
+      else if (window.claude && typeof window.claude.use === 'function') {
         window.claude.use('db').then((d) => { db = d; dbState = d ? 'connected' : 'unavailable (signed out or not granted)'; event('db', dbState); pump(); }).catch((e) => { dbState = 'error: ' + e; });
       } else dbState = 'no endpoint here (not the diagnostics artifact): kept on the device, use Export';
     } catch (e) { dbState = 'error: ' + e; }
@@ -727,7 +730,7 @@ setInterval(()=>{const t=Date.now();if(!sid)return;if(!hidden&&mainAt&&t-mainAt>
         + '<p><b>Compare builds</b><br><small>The same benchmark in each build listed with this one (the original drawing, Round 2, Round 3), one after another in the order A B C C B A, each from a fresh load, full screen. About 15 minutes; a Cancel button sits in the bottom right corner. Results upload with the diagnostics.</small><br><button data-a="zoomcmp">Compare builds</button>' + (DiagZoom.running ? ' <button data-a="zoomcancel">Cancel</button>' : '') + (DiagZoom.cmpText ? '<br><small style="white-space:pre">' + DiagZoom.cmpText + '</small>' : '') + '</p>';
       h += '<p><b>Per-phase profiler</b> ' + (D.prof ? '<b style="color:#9f9">ON</b>' : 'off') + '<br><small>Times each part of every frame (simulation, pathfinding and AI, fog, terrain, units, infantry, structures, effects, sidebar, radar, style and layout), counts WebGL draw calls and uploads, reads the GPU timer where the browser has one, frame pacing, long frames and the internal resolution. It reloads the page with <code>?diagprof=1</code>; with it on, every benchmark scene gets a profile in the report. It adds a little overhead: compare FPS with a run without it.</small><br><button data-a="prof">' + (D.prof ? 'Turn profiler off (reload)' : 'Turn profiler on (reload)') + '</button>' + (D.prof ? ' <button data-a="prof10">Profile the battle 10 s</button>' : '') + '</p>';
       h += '<p><b>Stress test</b><br><small>AI against AI on Copper Bluffs (if this device has it, else the map named), units added every 45 s: 10, 20, 40, 60, 80, 100 a side. Leave it running about 5 minutes.</small><br><button data-a="stress">Start stress test</button></p>';
-      h += '<p><button data-a="flush">Upload now</button> <button data-a="hud">HUD on/off</button> <button data-a="export">Export (copy)</button>' + (window.RH_BUILD && window.RH_BUILD.private ? ' <button data-a="save">Save to file</button>' : '') + ' <button data-a="close">Close</button></p>';
+      h += '<p>' + (window.RH_BUILD && window.RH_BUILD.offline ? '' : '<button data-a="flush">Upload now</button> ') + '<button data-a="hud">HUD on/off</button> <button data-a="export">Export (copy)</button>' + (window.RH_BUILD && (window.RH_BUILD.private || window.RH_BUILD.offline) ? ' <button data-a="save">Save to file</button>' : '') + ' <button data-a="close">Close</button></p>';
       h += '<p><button data-a="off">Turn diagnostics off on this device</button></p>';
       box.innerHTML = h;
       for (const b of box.querySelectorAll('button')) b.style.cssText = 'font:13px sans-serif;padding:6px 10px;margin:2px;color:#fff;background:#345;border:1px solid #8ab;border-radius:4px';

@@ -10,6 +10,8 @@ Useful for hosts that serve a single page, such as a Claude artifact.
   with `file`, the .rhr's path beside the page (or the .rhr in base64 as `<name>.b64.txt`: an artifact serves no .rhr).
 --offline: a private single-player preview (owner's phone evaluation): RH_BUILD.offline, no online play, no match reports, and a
   Content-Security-Policy that lets the page reach only its own address (no game server, no Supabase, no web fonts).
+  With --diag too (Phase 2.15, the private phone evaluation): the diagnostics panel kept on the device (diag.js: no upload, not even
+  to the artifact's database; Export (copy) and Save to file). Checked by tools/sim/offline-preview-check.js.
 Every build carries window.RH_BUILD: the git commit and branch it was made from, and when.
 """
 import json
