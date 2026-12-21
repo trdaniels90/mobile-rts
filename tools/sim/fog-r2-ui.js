@@ -115,7 +115,10 @@ const E = require('./lib/release-env.js');
   for (const id of sc.tanks) put(id, sc.home.x, sc.home.y);
   put(sc.scout, sc.home.x, sc.home.y); await wait(1500);
   const s2 = sample(cRf, 1500); await wait(100); put(sc.scout, sc.look.x, sc.look.y); fades.rememberedToLive = await s2; await wait(800);
-  const s3 = sample(cRf, 2000); await wait(100); put(sc.scout, sc.home.x, sc.home.y); await wait(200); put(sc.scout, sc.look.x, sc.look.y); fades.reversal = await s3;
+  const s3 = sample(cRf, 2000); await wait(100); put(sc.scout, sc.home.x, sc.home.y);
+  // (back as soon as the guest's own drawing has begun to darken that cell: the reversal comes mid-fade whatever the frame rate)
+  for (let i = 0; i < 40; i++) { const v = await B.evaluate((c) => __ps.fogCell(c), cRf); if (v > 15) break; await wait(50); }
+  put(sc.scout, sc.look.x, sc.look.y); fades.reversal = await s3;
   const dim = await B.evaluate(() => Math.round(255 * FOG_DIM));
   const T = { unexploredToLive: took(fades.unexploredToLive, 255, 0), liveToRemembered: took(fades.liveToRemembered, 0, dim), rememberedToLive: took(fades.rememberedToLive, dim, 0) };
   const rv = fades.reversal, peak = Math.max(...rv.map((v) => v[1])), back = rv.length && rv[rv.length - 1][1];

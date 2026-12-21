@@ -27,6 +27,9 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'BAD  ') + m); if (!c) fails++
     __ps.startGame(5, [{ faction: 'allies', ally: 0, ai: false }, { faction: 'soviets', ally: 1, ai: true, diff: 'normal' }]);
     document.getElementById('menu').hidden = true;
     for (const t of G.teams) { t.isAI = false; t.auto = false; }
+    // (a battle starts with Mobile Construction Yards since 2026-12-13, the C&C-style start: deployed here, as each side would)
+    for (const m of G.entities.filter((e) => e.alive && e.type === 'mcv')) deployFob(m);
+    for (const e of G.entities) if (e.kind === 'bld') e.buildT = 1;
     for (const u of G.entities) if (u.kind === 'unit') u.alive = false; G.entities = G.entities.filter((e) => e.alive);
     Replay.start('skirmish');
     const cy0 = buildingsOf(0)[0], cy1 = buildingsOf(1)[0], mid = { x: (cy0.x + cy1.x) / 2, y: (cy0.y + cy1.y) / 2 };
