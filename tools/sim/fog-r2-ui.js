@@ -80,6 +80,8 @@ const E = require('./lib/release-env.js');
   await B.screenshot({ path: path.join(out, '2a-leaving-mid-fade-B.png') });
   fades.liveToRemembered = await s1;
   await wait(1200); await shot('2-remembered');
+  const marksNear = (P) => P.evaluate((s) => (G.marks || []).filter((m) => m && m[2] && Math.hypot(m[2][0] - s.pwAt.x, m[2][1] - s.pwAt.y) < CELL * 4).length, sc);
+  const mkPre = await marksNear(B);
   // 3 Out of B's sight: A's Power Plant destroyed, its yard damaged, a tank of A's by its base.
   run(`(() => { kill(G.byId.get(${sc.pw}), null); const cy = G.byId.get(${sc.cyA}); cy.hp = Math.round(cy.maxHp * 0.35); const c = nearestFreeCell(cellOfPos(${sc.A.x + 100}, ${sc.A.y + 60}), 10), p = cellCenter(c); globalThis.__aTank = addUnit('mtank', G.teams[${sa}], p.x, p.y).id; })()`);
   await wait(1800);
@@ -87,13 +89,23 @@ const E = require('./lib/release-env.js');
   const inA3 = await A.evaluate((s) => ({ pw: !!(G.byId.get(s.pw) && G.byId.get(s.pw).alive), cyHp: Math.round(G.byId.get(s.cyA).hp / G.byId.get(s.cyA).maxHp * 100) }), sc);
   check(inB3.pw && inB3.cyHp === 100 && inB3.foes === 0 && !inA3.pw && inA3.cyHp === 35, `3 changed out of B's sight: B still has the Power Plant standing and the yard as last seen (${JSON.stringify(inB3)}); A has it gone and the yard at 35% (${JSON.stringify(inA3)})`);
   await shot('3-changed-out-of-sight');
+  // 3b B's connection drops and it rejoins (a real reconnect through the server, then a full resync): still nothing of it.
+  const mk0 = await marksNear(B), rs0 = await B.evaluate(() => Net.test.resyncs);
+  await B.evaluate(() => Net.test.drop());
+  await B.waitForFunction((n) => Net.test.resyncs > n && !Net.waiting, rs0, { timeout: 60000 }).catch(() => {});
+  await wait(1500);
+  const inB3b = await B.evaluate((s) => { const r = G.byId.get(s.pw), cy = G.byId.get(s.cyA); return { resyncs: Net.test.resyncs, pw: !!r && r.alive, cyHp: cy ? Math.round(cy.hp / cy.maxHp * 100) : null, foes: G.entities.filter((e) => e.alive && e.kind === 'unit' && e.team !== G.me).length }; }, sc);
+  const mk1 = await marksNear(B);
+  const seatWait = (() => { const r = R(); const seat = (r.seats || []).find((s) => s && s.side === sb) || null; const P = seat && seat.peer; return P && P.markWait ? P.markWait.length : -1; })();
+  check(inB3b.resyncs > rs0 && inB3b.pw && inB3b.cyHp === 100 && inB3b.foes === 0 && mk0 === mkPre && mk1 === mkPre && seatWait > 0, `3b B drops and rejoins (resyncs ${rs0} → ${inB3b.resyncs}): its copy still has the Power Plant standing, the yard as last seen and no tank (${JSON.stringify(inB3b)}); no marks of the Power Plant's end on it (near it: ${mkPre} before, ${mk0} after, ${mk1} after the rejoin; ${seatWait} waiting for it on the server, kept across the reconnect)`);
   // 4 B selects the remembered Power Plant and orders its tanks onto it.
   await B.evaluate((s) => { const r = G.byId.get(s.pw); __ps.centerOn(r.x, r.y); }, sc); await wait(400);
   const at = await B.evaluate((s) => { const r = G.byId.get(s.pw), p = __ps.w2s(r.x, r.y), f = document.getElementById('game').getBoundingClientRect(); return { x: p.x + f.left, y: p.y + f.top }; }, sc);
   await B.mouse.click(at.x, at.y); await wait(500);
   const sel = { at, sel: await B.evaluate(() => (G.selection || []).map((e) => e.type + ' ' + e.id)) }; await B.screenshot({ path: path.join(out, '4a-remembered-selected-B.png') });
-  const selTxt = await B.evaluate(() => /LAST SEEN/.test(document.body.innerText));
-  check(selTxt, `4 B selects the remembered Power Plant: it reads LAST SEEN (${JSON.stringify(sel)})`);
+  const nameEl = () => B.evaluate(() => { const c = document.querySelector('#cmdSheet .cs-sub, .cs-sub'), n = document.getElementById('selName'); return [(c ? c.textContent : '') + ' | ' + (n ? n.textContent : ''), (G.selection || []).map((e) => e.type)]; });
+  const selTxt = (await nameEl())[0];
+  check(/LAST SEEN/.test(selTxt), `4 B selects the remembered Power Plant: its name line reads LAST SEEN (${JSON.stringify(selTxt)}; ${JSON.stringify(sel)})`);
   const shots0 = run(`(() => { globalThis.__shots = 0; if (!globalThis.__fw) { globalThis.__fw = fireWeapon; fireWeapon = function (src, w, tg) { if (src && src.team === ${sb} && tg && (tg.ghost || tg.id === ${sc.pw})) __shots++; return __fw.apply(this, arguments); }; } return 0; })()`);
   await B.evaluate((s) => { commandAttack(s.tanks.map((id) => G.byId.get(id)), G.byId.get(s.pw)); for (const id of s.tanks) G.byId.get(id).cstance = undefined; }, sc);
   run(`(${JSON.stringify(sc.tanks)}).forEach((id) => { const u = G.byId.get(id); delete u.cstance; })`);
@@ -105,10 +117,22 @@ const E = require('./lib/release-env.js');
   for (let i = 0; i < 90; i++) { await wait(1000); o5 = run(`(${JSON.stringify(sc.tanks)}).map((id) => { const u = G.byId.get(id); return [u.order.type, Math.round(Math.hypot(u.x - ${sc.pwAt.x}, u.y - ${sc.pwAt.y}) / CELL)]; })`); if (o5.every((o) => o[0] !== 'attack')) break; }
   const shotsN = run('__shots');
   check(o5.every((o) => o[0] !== 'attack') && shotsN === 0, `4 they reach it, find it gone and the order ends, without one shot at it or its memory (${JSON.stringify(o5)}, ${shotsN} shots)`);
+  // 4c B selects A's yard, standing but out of its sight: LAST SEEN on its name; it must go once the yard is in sight again (5).
+  for (const id of sc.tanks) put(id, sc.home.x, sc.home.y); await wait(1500);   // (the tanks that went to the Power Plant's spot see the yard: home first)
+  const yardLive4c = run(`bldLive(liveSight(${sb}), G.byId.get(${sc.cyA}))`);
+  await B.evaluate((s) => { const r = G.byId.get(s.cyA); __ps.centerOn(r.x, r.y); }, sc); await wait(400);
+  const atY = await B.evaluate((s) => { const r = G.byId.get(s.cyA), p = __ps.w2s(r.x, r.y), f = document.getElementById('game').getBoundingClientRect(); return { x: p.x + f.left, y: p.y + f.top }; }, sc);
+  await B.mouse.click(atY.x, atY.y); await wait(500);
+  const yardTxt0 = await nameEl();
+  check(!yardLive4c && /LAST SEEN/.test(yardTxt0[0]) && yardTxt0[1].includes('cy'), `4c B selects A's yard out of its sight (in sight: ${yardLive4c}): its name line reads LAST SEEN (${JSON.stringify(yardTxt0)})`);
   // 5 B looks again (its scout back by the base): the Power Plant forgotten, the yard as it is.
   put(sc.scout, sc.look.x, sc.look.y); await view(sc.A.x, sc.A.y + 40); await wait(1800);
+  const yardTxt1 = await nameEl();
+  check(yardTxt1[1].includes('cy') && !/LAST SEEN/.test(yardTxt1[0]) && /\w/.test(yardTxt1[0]), `5 the yard, still selected, in B's sight again: LAST SEEN gone from its name line (${JSON.stringify(yardTxt1)})`);
   const inB5 = await B.evaluate((s) => { const r = G.byId.get(s.pw), cy = G.byId.get(s.cyA); return { pw: !!(r && r.alive), cyHp: cy ? Math.round(cy.hp / cy.maxHp * 100) : null }; }, sc);
   check(!inB5.pw && inB5.cyHp !== null && inB5.cyHp < 50, `5 B looks again: the Power Plant gone from its copy, the yard as it is (${JSON.stringify(inB5)})`);
+  const mk5 = await marksNear(B);
+  check(mk5 > mk1, `5 once B looks, the marks of the Power Plant's end made out of its sight reach it (near it: ${mk1} → ${mk5})`);
   await shot('5-looked-again');
   // Fades: remembered to live, and a reversal (leaving, then back 0.2 s later).
   const cRf = await B.evaluate((s) => { const r = G.byId.get(s.rf); return r ? cellOfPos(r.x, r.y) : -1; }, sc);

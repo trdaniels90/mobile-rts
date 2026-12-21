@@ -15,7 +15,8 @@
 //     fire; Attack Ground fires blind and hurts what is there; a shot already flying lands; splash hurts what is unseen;
 //   6 what an opponent is sent: no credits, power, build queues or settings; statistics, the debrief log's columns, events and
 //     fallen only at the end; allies and spectators get them all;
-//   7 marks: a dying unit as the only observer (its side gets its wreck), alliance bits independent with four alliances numbered apart.
+//   7 marks: a dying unit as the only observer (its side gets its wreck), alliance bits independent with four alliances numbered apart;
+//   8 a computer's production with enemy forces it has not seen: the same as with none; seen, it changes.
 const vm = require('vm'), path = require('path');
 const root = path.resolve(process.argv[2] || '.');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
@@ -310,6 +311,29 @@ paired('helicopters over structures destroyed out of sight', 23,
     for (let s = 0; s < 4; s++) res.push(fogSeenBits(cys[s].x, cys[s].y));
     var each = res.map((b, s) => b === (1 << AL[s])); 0`);
   ok(J(run5, 'each.every(Boolean)'), `four alliances numbered ${AL}: each yard's spot is seen by its own alliance's bit alone (${J(run5, 'res')})`);
+}
+
+// 8 A computer's production with enemy forces it has not seen: paired worlds (side 1 a computer, Normal); in B side 0 has four
+// helicopters parked at home, out of side 1's sight. What side 1 builds, queues and spends is the same second by second for 150 s.
+// Positive control (C): the same helicopters parked where side 1 sees them: its build changes (anti-air).
+{
+  const ai = (where) => {
+    const run = load(59);
+    run(`var T1 = G.teams[1]; T1.isAI = true; T1.auto = true; T1.credits = diffOf(T1).credits;
+      var heliType = Object.keys(UNIT_DEFS).find((k) => UNIT_DEFS[k].fly === 'heli' && UNIT_DEFS[k].weapon && !UNIT_DEFS[k].lift);
+      var parked = [];
+      ${where === 'home' ? 'for (let i = 0; i < 4; i++) { const p = near(cy0, 60 + i * 40, -90); const h = tough(addUnit(heliType, G.teams[0], p.x, p.y)); setGuard(h); h.cstance = "holdfire"; parked.push(h); }' : ''}
+      ${where === 'seen' ? 'for (let i = 0; i < 4; i++) { const p = near(cy1, 60 + i * 40, -110); const h = tough(addUnit(heliType, G.teams[0], p.x, p.y)); setGuard(h); h.cstance = "holdfire"; parked.push(h); }' : ''}
+      refresh(); var hidden = parked.every((h) => !liveSight(1)[cellOfPos(h.x, h.y)]); reseed(11);
+      var tr = []; for (let s = 0; s < 75; s++) { step(2); for (const h of parked) { h.x = h.x; } tr.push([Math.round(T1.credits), Object.entries(T1.queues).map(([k, q]) => k + ':' + (Array.isArray(q) ? q.map((x) => x.type).join('+') : q ? q.type : '')).join(' '), G.entities.filter((e) => e.alive && e.team === 1).map((e) => e.type).sort().join(',')]); }
+      var aaN = T1.sawAir ? 'saw aircraft' : 'saw none'; 0`);
+    return run;
+  };
+  const A = ai(''), B = ai('home'), C = ai('seen');
+  const ta = J(A, 'tr'), tb = J(B, 'tr'), tc = J(C, 'tr');
+  const di = ta.findIndex((x, i) => !same(x, tb[i])), dc = ta.findIndex((x, i) => !same(x, tc[i]));
+  ok(J(B, 'hidden') && di < 0, `a computer (Normal) with four enemy helicopters it has not seen: its money, queues and forces the same every 2 s for 150 s as with none (${ta.length} samples; first difference ${di < 0 ? 'none' : di * 2 + ' s'})`);
+  ok(dc >= 0, `positive control: with the helicopters where it sees them, its build changes (from ${dc * 2} s; its record of enemy aircraft: none ${J(A, 'aaN')}, unseen ${J(B, 'aaN')}, seen ${J(C, 'aaN')})`);
 }
 
 console.log('routes: ' + JSON.stringify(STATS));
