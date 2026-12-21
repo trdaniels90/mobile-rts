@@ -7608,6 +7608,39 @@ artifact for listening first. New file `src/alerts.js` (in `index.html` and `sw.
   page was back on its own next try (rejoinServer, every 2 s) and the battle resumed 0.9-5.1 s after the network returned. Commands sent while cut are not queued or resent by net.js
   (send drops them), so nothing can run twice; the test logs every command the server carries out to prove it.
 
+### Phase 2.13: controlled self-tests and a second, independent network layer (2026-12-21, tests only, no game change)
+
+- **Why:** in Phase 2.12 a safeguard design under test (Chromium host-resolver rules) let three read-only GETs reach the public game
+  server and Supabase (see "Release artifacts..." below). Owner, 2026-12-21: "Do not test safeguards against actual Red Horizon public
+  services. Use local stand-ins and controlled test destinations. Add independent process or environment network restrictions where
+  supported. Preserve the existing publication safeguard and refusing proxy. Document the resulting coverage and limitations."
+- **Self-test, controlled destinations only (`no-public-selftest.js`):** the real hosts are checked statically, never contacted:
+  `global.__noPublic.config.publicHost` (a pure classifier) must block every Red Horizon / Supabase host found in the game's source
+  (src/, index.html, sw.js, server/, desktop/: red-horizon-rts.fly.dev, the Supabase project, playredhorizon.com,
+  trdaniels90.github.io), and every other host there must be a listed third party (Google fonts, GitHub, the SVG namespace), so a new
+  public host in the game fails the self-test until it is classified. The blocking is proved on test-only blocked hosts
+  (`NO_PUBLIC_TEST_HOSTS=localhost`, `NO_PUBLIC_TEST_SUPA=rt.selftest.invalid`; only `localhost` and `*.invalid` are accepted, and they
+  only add blocking): a local HTTP + WebSocket stand-in on 127.0.0.1 is reachable as 127.0.0.1 (the control) and refused as
+  `localhost` from Node (fetch, http.get, http.request, net, tls, ws, WebSocket), from the page (fetch, WebSocket, navigation) and
+  from the game's own connection (`?server=ws://localhost:<port>`), with nothing arriving at the stand-in. no-public.js now also
+  blocks playredhorizon.com and trdaniels90.github.io (fatal); nothing else in it changed.
+- **Second layer (`tools/sim/netjail.py`, run-suite.js `--netjail`, default `auto`):** Python, its own process, and the kernel, so it
+  shares nothing with no-public.js. `ns`: the suite runs in its own network namespace with only a loopback (`unshare(CLONE_NEWNET)`,
+  as root here; elsewhere inside a user namespace); nothing can leave the machine, the sandbox's egress proxy (a loopback port of the
+  parent namespace) included, and DNS fails. Before every suite the jail confirms it (only `lo`, a TCP connect to 192.0.2.1 fails
+  with ENETUNREACH, `netjail-probe.invalid` unresolved, loopback works) or exits 3 without running anything. In both `ns` and `env`
+  every proxy variable is pointed at a refusing proxy the jail runs (403, logged per request: `<suite>.netjail.jsonl`). Works here
+  with Chromium and the in-process game server; a side effect: each suite has its own loopback, so fixed test ports never clash.
+- **Coverage and limits:** layer 1 covers Node and Playwright browsers for the listed hosts only, in-process (a program that does not
+  load it, such as Python or a browser launched another way, is not covered by it; with `NO_PUBLIC_CACHE`, plain HTTP to a
+  loopback *name* is not routed, which never concerns a public host). Layer 2 `ns` covers every process of the suite and every host
+  (Linux with namespaces only: this sandbox yes; Taylor's Windows machine no). Layer 2 `env` (no namespace) covers only programs that
+  honour proxy variables (Chromium on Linux, curl, Python, npm): Node ignores them, so there it is layer 1 alone for Node. A script
+  run by hand outside run-suite gets layer 2 only as `python3 tools/sim/netjail.py -- node ...`. Under `NO_PUBLIC_CACHE` the browser
+  uses no-public.js's own refusing proxy, ahead of the jail's (the namespace still holds). Verified by `suites/phase213-safety.txt`
+  (`netjail-selftest.js`: loopback works; Node: 192.0.2.1 ENETUNREACH, `.invalid` unresolved; Chromium's requests refused by the
+  jail's proxy and logged; a Chromium with no proxy at all gets ERR_INTERNET_DISCONNECTED; checks a mode cannot cover print `n/c`).
+
 ## Release artifacts, warm-cache evidence, deployment order (Phase 2.12, 2026-12-20, tools and packaging; one text fix)
 
 - **Why the extended benchmark's "warm" loads were not warm (Phase 2.11: 54-55 cold against 53-55 warm):** the test harness, not
