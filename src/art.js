@@ -2972,7 +2972,30 @@ const MODEL_MADE = typeof WeakSet === 'function' ? new WeakSet() : null;   // (m
     }
     modelStats.bytes = tot;
   }
+  // A battle's village houses (types 'hv:<kind>:<w>:<h>:<look>', rolled from its seed) get model keys no later
+  // battle asks for again (Rivergate City: about 53 MB of new house, church and fountain models a battle, kept until the cap
+  // above trimmed them). When a new battle's houses are first seen, the house models that are
+  // not among them become stand-ins, as the cap would make them; a restart of the same battle keeps its own. ?modeldrop=0 off.
+  let housesSeen = null; const DROP_HOUSES = !(typeof location !== 'undefined' && /[?&]modeldrop=0\b/.test(location.search));
+  const DROP_HOUSE_PICS = !(typeof location !== 'undefined' && /[?&]housepics=0\b/.test(location.search));
+  function dropOldHouses() {
+    const keep = new Set(); for (const h of G.houses) if (h && typeof h.type === 'string') keep.add(h.type);
+    for (const [k, m] of modelCache) {
+      if (typeof k !== 'string' || !k.startsWith('Shv:') || !m || m.stub) continue;
+      let mine = false; for (const t of keep) if (k.startsWith('S' + t)) { mine = true; break; }
+      if (!mine && size(m)) { modelCache.set(k, stub(m)); modelStats.dropped++; modelStats.housesDropped = (modelStats.housesDropped || 0) + 1; }
+    }
+    // And their pictures (spriteCache2, spriteAny: the house, its shadow and its normal map, three canvases) and the models'
+    // stand-ins: ~24 houses, ~75 canvases and ~2 MB more
+    // after every City battle, for ever, under keys no later battle asks for. Baked pictures (ImageBitmaps) stay. ?housepics=0 off.
+    if (!DROP_HOUSE_PICS) return;
+    const mineKey = (k) => { for (const t of keep) if (k.startsWith('S' + t)) return true; return false; };
+    for (const [k, v] of spriteCache2) if (typeof k === 'string' && k.startsWith('Shv:') && !mineKey(k) && v && v.img && !(typeof ImageBitmap !== 'undefined' && v.img instanceof ImageBitmap)) { spriteCache2.delete(k); modelStats.housePics = (modelStats.housePics || 0) + 1; }
+    for (const [k, v] of spriteAny) if (typeof k === 'string' && k.startsWith('Shv:') && !mineKey(k) && v && v.img && !(typeof ImageBitmap !== 'undefined' && v.img instanceof ImageBitmap)) spriteAny.delete(k);
+    for (const [k, m] of modelCache) if (typeof k === 'string' && k.startsWith('Shv:') && m && m.stub && !mineKey(k)) modelCache.delete(k);
+  }
   model = function (key, build) {
+    if (DROP_HOUSES && typeof G === 'object' && G && G.houses && G.houses !== housesSeen) { housesSeen = G.houses; dropOldHouses(); }
     const had = modelCache.get(key);
     if (had && !had.stub) { modelCache.delete(key); modelCache.set(key, had); return had; }   // (used: to the back of the line)
     if (had) { modelCache.delete(key); modelStats.rebuilt++; }

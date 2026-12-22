@@ -378,9 +378,13 @@ void main() {
   }
   // Per battle: tile textures (k -> { t: the tile object uploaded, ver, g, d }), each tile's mesh, the stand-in.
   let S = null;
+  const GHOST_FREE = !/[?&]ghostfree=0\b/.test(location.search);
   function state() {
     if (!S || S.G !== G || S.ground !== G.ground) {
-      if (S) { for (const e of S.tex.values()) { gl.deleteTexture(e.g); if (e.d) gl.deleteTexture(e.d); } if (S.low) gl.deleteTexture(S.low); if (S.pv) gl.deleteTexture(S.pv); for (const m of S.mesh.values()) { gl.deleteBuffer(m.vb); gl.deleteBuffer(m.ib); } }
+      if (S) { for (const e of S.tex.values()) { gl.deleteTexture(e.g); if (e.d) gl.deleteTexture(e.d); } if (S.low) gl.deleteTexture(S.low); if (S.pv) gl.deleteTexture(S.pv); for (const m of S.mesh.values()) { gl.deleteBuffer(m.vb); gl.deleteBuffer(m.ib); }
+        // (the land past the edge, edgeGhosts: two buffers a piece, and the patch texture: made again for each battle, so the old
+        // ones go too; they used to stay, about 77 buffers more a battle on City. ?ghostfree=0: the old way)
+        if (GHOST_FREE) { if (S.ghosts) for (const h of S.ghosts) { gl.deleteBuffer(h.vb); gl.deleteBuffer(h.ib); } if (S.patch) gl.deleteTexture(S.patch); } }
       if (S) { const old = S.res; if (old && old.state !== 'off') { old.state = 'off'; resFree(old); } }
       S = { G, ground: G.ground, tex: new Map(), mesh: new Map(), low: null, lowSrc: null, patch: null, pv: null, pvN: 0, pvAt: 0, pvSrc: null, frame: 0 };
       try { resStart(); } catch (err) { S.res = { state: 'off' }; note('resident off: ' + (err && err.message)); }
