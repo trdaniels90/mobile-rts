@@ -12,6 +12,9 @@ Useful for hosts that serve a single page, such as a Claude artifact.
   Content-Security-Policy that lets the page reach only its own address (no game server, no Supabase, no web fonts).
   With --diag too (Phase 2.15, the private phone evaluation): the diagnostics panel kept on the device (diag.js: no upload, not even
   to the artifact's database; Export (copy) and Save to file). Checked by tools/sim/offline-preview-check.js.
+--portrait-pack=<out.json>: the PC HUD's portraits (portraits/, one file each) all in one file, to publish beside the page as
+  portraits/pack.json: a claude.ai artifact holds at most 512 files. The page then reads that file instead of portraits/manifest.json
+  and the single pictures. Only this build differs: src/ and the web app keep the separate files.
 Every build carries window.RH_BUILD: the git commit and branch it was made from, and when.
 """
 import json
@@ -26,6 +29,7 @@ args = [a for a in sys.argv[1:] if not a.startswith('--')]
 diag = '--diag' in sys.argv
 pctest = '--pctest' in sys.argv
 offline = '--offline' in sys.argv
+pack = next((a.split('=', 1)[1] for a in sys.argv[1:] if a.startswith('--portrait-pack=')), None)
 rp = next((a.split('=', 1)[1] for a in sys.argv[1:] if a.startswith('--replays=')), None)
 def git(*a):
     try: return subprocess.run(['git', *a], cwd=root, capture_output=True, text=True).stdout.strip()
@@ -48,6 +52,19 @@ css = (root / 'style.css').read_text()
 css = re.sub(r'url\((hud/[a-z]+/[a-z0-9-]+\.webp)\)', lambda m: 'url(data:image/webp;base64,' + base64.b64encode((root / m.group(1)).read_bytes()).decode() + ')', css)
 scripts = re.findall(r'<script src="([^"]+)"></script>', html)
 js = '\n'.join((root / src).read_text() for src in scripts)
+
+if pack:
+    man = json.loads((root / 'portraits' / 'manifest.json').read_text())
+    pics = {f: base64.b64encode((root / 'portraits' / f).read_bytes()).decode() for f in sorted({e['file'] for e in man['items'].values()})}
+    pathlib.Path(pack).write_text(json.dumps({'items': man['items'], 'pics': pics}, separators=(',', ':')))
+    def swap(old, new, n):
+        global js
+        if js.count(old) != n: sys.exit(f'--portrait-pack: expected {n} of {old!r} in the scripts, found {js.count(old)}')
+        js = js.replace(old, new)
+    swap("'portraits/' + e.file + (e.v ? '?v=' + e.v : '')", "Portraits.packed[e.file]", 2)
+    swap("fetch('portraits/manifest.json', { cache: 'no-cache' })", "fetch('portraits/pack.json', { cache: 'no-cache' })", 1)
+    swap("if (j && j.items) { Portraits.map = j.items;", "if (j && j.items) { Portraits.packed = {}; for (const f in j.pics) Portraits.packed[f] = "
+         "URL.createObjectURL(new Blob([Uint8Array.from(atob(j.pics[f]), (c) => c.charCodeAt(0))], { type: 'image/webp' })); Portraits.map = j.items;", 1)
 
 csp = ('<meta http-equiv="Content-Security-Policy" content="default-src \'self\' data: blob: \'unsafe-inline\' \'unsafe-eval\'; connect-src \'self\' data: blob:">'
        if offline else f'<link rel="stylesheet" href="{fonts}">')

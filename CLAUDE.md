@@ -64,6 +64,8 @@ local commits) and stop there.**
    Playwright and start a game to check it runs without errors.
 4. **Owner's build (TAYLOR-AUTHORIZED):** publish `<out.html>` (and, when they changed, the files in `portraits/` as `portraits/<name>` (HUD4 needs them), in `sprites/` as `sprites/<name>`, in `sprites-hd/` and `normals-hd/` the same way and in `grounds/` as `grounds/<path>` (the `.etc` files too: over 64 MiB in all, so publish them in several calls), and in `cliffs/` and `cliffs-hd/` as `cliffs/<path>` and `cliffs-hd/<path>`, and in `normals/` as `normals/<name>`) to the artifact URL above with the Artifact tool
    (artifact slug `d3b16e49-e1b0-4114-9609-965e7c8a302b`; `get_artifact` for the base version).
+   **An artifact holds at most 512 files (since 2026.12.22):** build both artifacts (4 and 4a) with
+   `--portrait-pack=.build/pack.json` and publish that file as `portraits/pack.json` in place of the separate `portraits/` files.
    `publish_files` only reads files inside the repo folder, so build to `.build/index.html`, publish,
    then `rm -rf .build` (it is not gitignored, and the Stop hook complains about untracked files).
 4a. **Diagnostics build (owner only; it follows the normal game, owner 2026-11-30, never the RA2 build):** after every
