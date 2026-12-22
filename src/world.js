@@ -1506,7 +1506,7 @@ function updateGarrison(u, dt) {
 // is destroyed they are thrown out hurt (GARRISON_FALL), when it is sold they walk out, when it is captured they walk out still on
 // their own side (the captor gets an empty post). Splash that reaches them does GARRISON_COVER of its harm; hits on the post are its own.
 const crewPost = (b) => !!b && b.kind === 'bld' && !!b.def.crew;
-const crewOf = (b) => G.entities.filter((u) => u.alive && u.kind === 'unit' && u.inHouse === b);
+const crewOf = (b) => ENT('unit').filter((u) => u.alive && u.kind === 'unit' && u.inHouse === b);
 const CREW_W = new Map();
 function crewWeapon(w, mul) {
   if (!w || mul === 1) return w;
@@ -2520,6 +2520,7 @@ function addUnit(type, team, x, y) {
     stuckN: 0, lastX: x, lastY: y, stuckT: 0,
   };
   u.tface = u.face; u.born = G.t;
+  if (SIMOPT.unitShape) for (let i = 0; i < UNIT_LATE.length; i++) u[UNIT_LATE[i]] = undefined;   // (one object layout for every unit: see SIMOPT)
   if (!d.harvester && !d.scripted && type !== 'pilot' && type !== 'technician') team.stats.units++;
   if (d.harvester) { u.load = 0; u.hs = 'seek'; u.hcell = -1; u.htimer = 0; }
   if (d.cls === 'air') { u.ammo = d.weapon ? d.weapon.ammo : 0; u.aam = d.weapon2 ? d.weapon2.ammo : 0; u.guns = d.gun ? d.gun.runs : 0; u.flares = flareMax(u, team); u.alt = 0; u.as = 'takeoff'; u.rt = 0; u.passT = 0; u.speedCur = 0; }
@@ -2538,6 +2539,7 @@ function addBuilding(type, team, cx, cy) {
     hp: d.hp, maxHp: d.hp, alive: true, buildT: 0, sellT: 0, repairing: false, cd: 0, tface: team.id === PLAYER ? -0.8 : 2.35,
     fireT: 0, smokeT: Math.random(), charge: 0, think: 0, hitT: -99,
   };
+  if (SIMOPT.unitShape) for (let i = 0; i < BLD_LATE.length; i++) b[BLD_LATE[i]] = undefined;   // (and for every structure)
   for (let y = cy; y < cy + d.h; y++) for (let x = cx; x < cx + d.w; x++) G.bld[idx(x, y)] = b.id;
   fillCraters(cx, cy, d.w, d.h);   // (craters under it filled: digCrater)
   if (d.exit) { b.exitCell = idx(cx + Math.floor(d.w / 2), cy + d.h); G.resv[b.exitCell] = 1; }
@@ -2568,10 +2570,50 @@ function enemyOf(team) {
   team.foe = f.id; team.foeT = G.t + 20;
   return f;
 }
-const enemyBuildingsOf = (tid) => G.entities.filter((e) => e.alive && e.kind === 'bld' && hostile(tid, e.team));
-const enemyUnitsOf = (tid) => G.entities.filter((e) => e.alive && e.kind === 'unit' && hostile(tid, e.team));
-const buildingsOf = (tid) => G.entities.filter((e) => e.alive && e.kind === 'bld' && e.team === tid);
-const unitsOf = (tid) => G.entities.filter((e) => e.alive && e.kind === 'unit' && e.team === tid);
+// ---- SIMOPT: the engine's simulation savings. The same battle, step for step, for less work; each can be switched off -----
+// kindIdx: the structures and the units of G.entities kept as two lists in G.entities' order (appended as entities are pushed,
+// rebuilt when sweepDead or a load replaces the array), so a scan for structures reads 60 of them instead of 1,000 entities.
+// ENT(kind) is that list: the callers still test kind and alive, so G.entities in its place gives the same answer, only slower.
+// G.entities may only grow by push or be replaced as a whole; never splice, sort or assign into it in place.
+// sepReuse: separate()'s buckets and lists kept from step to step, not made again. sepFlat: those buckets as linked lists in
+// typed arrays over a flat grid, visited in the same order; it leaves the step to the Map version when a unit stands off the
+// map (there the Map's keys fold two columns together). sepSoA: see sepPairsSoA. fxInPlace: ended effects taken out in place.
+// unitShape: the fields a unit or structure gets later in its life are put on it when it is made, as undefined, in one order, so
+// they all share an object layout and property reads stay fast. An undefined field reads as a missing one: never test an
+// entity's field with `in`, hasOwnProperty or a key count. save.js, netcore.js and lib/canon.js skip undefined fields. A new
+// field works without being listed here; list it if most units get it (tools/sim/engine-release.js names the ones that are not).
+const UNIT_LATE = ['repairing', 'raider', 'dzT', 'nearBest', 'pathAsk', 'pathT', 'prog', 'staged', 'stallN', 'defending', 'homeward', 'focus', 'huntTarget',
+  'oneStrike', 'cornerT', 'round', 'shots', 'shotAt', 'shotT', 'fan', 'apT', 'apA', 'slideT', 'squeezeT', 'crowdT', 'crowdR', 'kills', 'killWorth', 'rank',
+  'burst', 'setup', 'barrel', 'twinNext', 'twinTarget', 'stance', 'stanceUntil', 'lowT', 'avenge', 'idleFrom', '_key'];
+// (the fields addUnit / addBuilding make, in their order: a loaded unit (save.js thaw) is laid out the same way under unitShape)
+const UNIT_BASE = ['id', 'kind', 'type', 'def', 'cls', 'team', 'faction', 'x', 'y', 'hp', 'maxHp', 'alive', 'face', 'tface', 'order', 'target', 'dest', 'path',
+  'pathIdx', 'needPath', 'cd', 'cd2', 'fireT', 'anim', 'think', 'hitT', 'moving', 'stuckN', 'lastX', 'lastY', 'stuckT', 'born'];
+const BLD_BASE = ['id', 'kind', 'type', 'def', 'team', 'faction', 'cx', 'cy', 'w', 'h', 'x', 'y', 'hp', 'maxHp', 'alive', 'buildT', 'sellT', 'repairing', 'cd', 'tface',
+  'fireT', 'smokeT', 'charge', 'think', 'hitT'];
+const BLD_LATE = ['dmgSeen', 'dmgHp', 'clankT', 'target', 'exitCell', 'dockU', 'exposed', 'revealT', 'popK', 'popHold', 'doorAt', '_key'];
+// To go back to the old way: SIMOPT_ON = false (everyone, at the next release), ?simopt=0 in the address (one device), or RH_SIMOPT=0
+// in the game server's environment. ?simopt=kindIdx,sepFlat (or the same in RH_SIMOPT): only those. Mixing is safe: the battles are the same.
+const SIMOPT_ON = true;
+const SIMOPT = { kindIdx: SIMOPT_ON, sepReuse: SIMOPT_ON, sepFlat: SIMOPT_ON, fxInPlace: SIMOPT_ON, unitShape: SIMOPT_ON, sepSoA: SIMOPT_ON };
+{
+  const m = /[?&]simopt=([\w,]*)/.exec((typeof location === 'object' && location && location.search) || ''), ask = m ? m[1] : typeof SIMOPT_ENV === 'string' && SIMOPT_ENV ? SIMOPT_ENV : null;
+  if (ask !== null) for (const k in SIMOPT) SIMOPT[k] = ask === '1' || ask.split(',').includes(k);
+}
+const KIDX = { arr: null, len: -1, bld: [], unit: [] };
+function ENT(kind) {
+  if (!SIMOPT.kindIdx) return G.entities;
+  const A = G.entities;
+  if (KIDX.arr !== A || KIDX.len !== A.length) {
+    if (KIDX.arr === A && A.length > KIDX.len) { for (let i = KIDX.len; i < A.length; i++) { const e = A[i]; if (e.kind === 'bld') KIDX.bld.push(e); else if (e.kind === 'unit') KIDX.unit.push(e); } }
+    else { KIDX.bld = []; KIDX.unit = []; for (const e of A) { if (e.kind === 'bld') KIDX.bld.push(e); else if (e.kind === 'unit') KIDX.unit.push(e); } }
+    KIDX.arr = A; KIDX.len = A.length;
+  }
+  return KIDX[kind];
+}
+const enemyBuildingsOf = (tid) => ENT('bld').filter((e) => e.alive && e.kind === 'bld' && hostile(tid, e.team));
+const enemyUnitsOf = (tid) => ENT('unit').filter((e) => e.alive && e.kind === 'unit' && hostile(tid, e.team));
+const buildingsOf = (tid) => ENT('bld').filter((e) => e.alive && e.kind === 'bld' && e.team === tid);
+const unitsOf = (tid) => ENT('unit').filter((e) => e.alive && e.kind === 'unit' && e.team === tid);
 const isAirborne = (e) => e.cls === 'air' && e.as !== 'landed';
 
 function distTo(a, e) {
@@ -2985,8 +3027,8 @@ function sideSees(side, e) {
 // still driving. Once a side has no production building left, the enemy knows where its Mobile
 // Construction Yards are (lastStand), so a hidden one cannot drag the battle out.
 const PRODUCTION = ['cy', 'barracks', 'factory', 'helipad', 'airfield', 'navyard', 'subpen'];
-const hasProduction = (tid) => G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === tid && PRODUCTION.includes(e.type));
-const mcvsOf = (tid) => G.entities.filter((e) => e.alive && e.kind === 'unit' && e.team === tid && e.def.deploys === 'cy');
+const hasProduction = (tid) => ENT('bld').some((e) => e.alive && e.kind === 'bld' && e.team === tid && PRODUCTION.includes(e.type));
+const mcvsOf = (tid) => ENT('unit').filter((e) => e.alive && e.kind === 'unit' && e.team === tid && e.def.deploys === 'cy');
 const inTheFight = (tid) => hasProduction(tid) || mcvsOf(tid).length > 0;
 function lastStand(u) {
   let best = null, bd = Infinity;
@@ -3344,7 +3386,7 @@ function launchGroups(only) {
     // New units follow the others to an ally's base while the Ally button is on.
     if (team.assist) sendToAlly(team, idleGround(team).filter((u) => !u.garrison && u.staged && inBase(team, u) && !u.dest));
     const rally = rallyPoint(team);
-    const waiting = G.entities.filter((u) => u.alive && u.kind === 'unit' && u.team === team.id && u.staged && !u.defending && !u.assisting && !playerHeld(u) && !stanceKeeps(u) && !u.def.harvester && (u.def.weapon || (u.cls === 'air' && !u.def.lift)) && u.order.type === 'guard' && (team.isAI || offensive(u)));   // (the player's armed transports and support vehicles are not sent out by the game: combatRole)
+    const waiting = ENT('unit').filter((u) => u.alive && u.kind === 'unit' && u.team === team.id && u.staged && !u.defending && !u.assisting && !playerHeld(u) && !stanceKeeps(u) && !u.def.harvester && (u.def.weapon || (u.cls === 'air' && !u.def.lift)) && u.order.type === 'guard' && (team.isAI || offensive(u)));   // (the player's armed transports and support vehicles are not sent out by the game: combatRole)
     // The player's aircraft do not wait for a group: each one heads out on its own.
     // (A jet that came home early waits on its pad until it is fully rearmed.)
     // The computer sends helicopters together and jets together: two or more at once, and a lone
@@ -4721,7 +4763,7 @@ function kill(e, attacker, wh, from) {
     if (e.type === 'cy' || e.type === 'outpost') logEvent(e.team, e.type + ' lost');
     if (e.type === 'cy') team.cyLostT = G.t;   // a breather before the computers gang up on it again (ai.js aiGangPlan)
     // Jets parked on a destroyed Airfield go with it; those in the air survive (see updateReserves).
-    if (e.type === 'airfield' && !G.remote) for (const j of G.entities.filter((u) => u.alive && u.kind === 'unit' && u.home === e.id && u.as === 'landed' && !u.leaving)) kill(j, attacker, wh, from);
+    if (e.type === 'airfield' && !G.remote) for (const j of ENT('unit').filter((u) => u.alive && u.kind === 'unit' && u.home === e.id && u.as === 'landed' && !u.leaving)) kill(j, attacker, wh, from);
   }
   // Owner's 2026-11-17 rule (off since 2026-12-08, RESEARCH_KEEP): a side whose last Tech Center falls loses every upgrade.
   if (!RESEARCH_KEEP && e.kind === 'bld' && e.type === 'tech' && !G.remote && team.upgrades && Object.keys(team.upgrades).length && !hasBuilt(team, 'tech')) {
@@ -5813,7 +5855,7 @@ function truckRetreat(u, from) {
 }
 function threatNear(u) {
   if (!u.threat) return false;
-  return G.entities.some((e) => e.alive && e.kind === 'unit' && hostile(e.team, u.team) && !e.def.scripted && Math.hypot(e.x - u.threat.x, e.y - u.threat.y) < CELL * 9);
+  return ENT('unit').some((e) => e.alive && e.kind === 'unit' && hostile(e.team, u.team) && !e.def.scripted && Math.hypot(e.x - u.threat.x, e.y - u.threat.y) < CELL * 9);
 }
 // Another truck of this refinery holds its dock (on its way in or unloading).
 // A truck that holds the dock must keep getting nearer to it (4 px in DOCK_PATIENCE seconds) or it loses the claim.
@@ -6137,7 +6179,7 @@ function updateReserves() {
   for (const team of G.teams) {
     const cap = AIRFIELD_SLOTS * G.entities.filter((e) => padUsable(e, team.id, 'airfield')).length;
     const res = team.reserve || (team.reserve = []);
-    const jets = G.entities.filter((e) => e.alive && e.kind === 'unit' && e.team === team.id && e.def.producer === 'airfield' && !e.def.scripted);
+    const jets = ENT('unit').filter((e) => e.alive && e.kind === 'unit' && e.team === team.id && e.def.producer === 'airfield' && !e.def.scripted);
     const active = jets.filter((j) => !j.leaving);
     if (active.length > cap) {
       // Jets whose Airfield is gone go first, and parked ones before those in the air.
@@ -6193,7 +6235,7 @@ function flyAway(u, dt) {
 function padSpot(pad, u) {
   // Each aircraft based at a pad gets its own parking slot: on the Airfield's asphalt, or on the
   // pad and the ground around it for helicopters.
-  const mates = G.entities.filter((e) => e.alive && e.kind === 'unit' && e.team === u.team && e.home === pad.id).sort((a, b) => a.id - b.id);
+  const mates = ENT('unit').filter((e) => e.alive && e.kind === 'unit' && e.team === u.team && e.home === pad.id).sort((a, b) => a.id - b.id);
   // Past six helicopters, a wider ring round the pad. Jets past the Airfield's slots (only after
   // another Airfield was lost) line up on the ground below it.
   const k = Math.max(0, mates.indexOf(u));
@@ -6490,7 +6532,7 @@ const canBoard = (u) => !!u && u.kind === 'unit' && u.alive && u.cls === 'inf' &
 // A naval Transport (`ferry`) also takes vehicles: any ground unit but another ship.
 const canFerry = (u) => canBoard(u) || (!!u && u.kind === 'unit' && u.alive && u.cls === 'veh' && !u.def.naval && !u.def.scripted && !(u.cargo && u.cargo.length));
 const boards = (u, h) => (h && h.def && h.def.ferry ? canFerry(u) : canBoard(u));
-const boardersOf = (h) => G.entities.filter((u) => u.alive && u.kind === 'unit' && u.order.type === 'board' && u.order.target === h);
+const boardersOf = (h) => ENT('unit').filter((u) => u.alive && u.kind === 'unit' && u.order.type === 'board' && u.order.target === h);
 const liftWaiting = (h) => !!h && h.alive && h.kind === 'unit' && !!h.def.lift && h.order.type === 'lift' && h.order.step === 'pick';
 // Ready for an Air Assault: empty, not on a job, not badly hurt.
 const liftReady = (h) => h.alive && h.def.lift && !(h.cargo && h.cargo.length) && h.order.type !== 'lift' && h.hp >= h.maxHp * 0.4 && !boardersOf(h).length;
@@ -7471,7 +7513,7 @@ function placeStructure(team, type, cx, cy) {
 // ---------------------------------------------------------------------------
 // Production
 // ---------------------------------------------------------------------------
-function hasBuilt(team, type) { return G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === type && e.sellT <= 0); }
+function hasBuilt(team, type) { return ENT('bld').some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === type && e.sellT <= 0); }
 function available(team, type) {
   const d = defOf(type);
   if (!d.factions.includes(team.faction)) return false;
@@ -7525,7 +7567,7 @@ function researchBlock(team, id) {
   if (miss) return `Needs ${aName(miss, team.faction)}`;
   return '';
 }
-const hasBuiltDone = (team, type) => G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === type && e.sellT <= 0 && e.buildT >= 1);
+const hasBuiltDone = (team, type) => ENT('bld').some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === type && e.sellT <= 0 && e.buildT >= 1);
 function canResearch(team, id) { return !researchBlock(team, id) && !labOf(team, id) && freeLabs(team, UPGRADES[id].at).length > 0; }
 // Order research `id` in building `bld` (one of the side's finished buildings of its type), or with no building given in the oldest
 // free one. An online command (the building travels as its id; the host checks it again).
@@ -7851,7 +7893,7 @@ const BOOSTED = new Set(['barracks', 'factory', 'helipad', 'airfield', 'cy', 'na
 function producerBoost(team, def, cat) {
   const by = isBuildCat(cat) ? 'cy' : def.producer;
   if (!BOOSTED.has(by)) return 1;
-  const n = G.entities.filter((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === by && e.sellT <= 0).length;
+  const n = ENT('bld').filter((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === by && e.sellT <= 0).length;
   return PRODUCER_BOOST[Math.min(n, PRODUCER_BOOST.length - 1)];
 }
 // The item a queue is working on: the first one whose producer still stands, so a jet queued
@@ -7923,7 +7965,7 @@ function spawnUnit(team, type, from) {
 }
 function spawnOne(team, type, from) {
   const d = UNIT_DEFS[type];
-  const producers = G.entities.filter((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === d.producer && e.sellT <= 0);
+  const producers = ENT('bld').filter((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === d.producer && e.sellT <= 0);
   // Ground units come out of the side's primary building of that type (setPrimary), else the newest.
   const p = from || (d.cls === 'air' ? leastBusyPad(team.id, d.producer) : producers.find((e) => e.primary) || producers[producers.length - 1]);
   if (!p) return null;
@@ -8002,13 +8044,13 @@ function setRally(b, x, y) {
 const noPower = (team) => FACTIONS[team.faction] && FACTIONS[team.faction].noPower;
 // A side's working radar: a Radar Dome built and powered, or (Rebels) at least one Radar Truck alive (not underground).
 function hasRadar(team) {
-  if (noPower(team)) return G.entities.some((e) => e.alive && e.kind === 'unit' && e.team === team.id && e.def.radar);
-  return !team.low && G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === 'dome' && e.buildT >= 1 && e.sellT <= 0);
+  if (noPower(team)) return ENT('unit').some((e) => e.alive && e.kind === 'unit' && e.team === team.id && e.def.radar);
+  return !team.low && ENT('bld').some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === 'dome' && e.buildT >= 1 && e.sellT <= 0);
 }
 function updatePower() {
   for (const team of G.teams) {
     let prod = 0, use = 0;
-    for (const b of G.entities) {
+    for (const b of ENT('bld')) {
       if (!b.alive || b.kind !== 'bld' || b.team !== team.id) continue;
       if (b.def.power > 0) prod += Math.round(b.def.power * (0.5 + 0.5 * b.hp / b.maxHp));
       else use -= b.def.power;
@@ -8494,9 +8536,105 @@ function shipSeparate(ships) {
     tryMove(a, -nx * push * 2 * wa / ws, -ny * push * 2 * wa / ws); tryMove(o, nx * push * 2 * wo / ws, ny * push * 2 * wo / ws);
   }
 }
+const SEPB = { m: new Map(), used: [], list: [], ships: [] };
+const SEPG = { head: null, tail: null, next: new Int32Array(4096), list: [], ships: [] };
+function separateFlat() {
+  const GW = Math.ceil(WORLD / 32) + 1, GH = GW, LAY = GW * GH;
+  if (GH > 190) return false;
+  if (!SEPG.head || SEPG.head.length !== LAY * 2) { SEPG.head = new Int32Array(LAY * 2); SEPG.tail = new Int32Array(LAY * 2); }
+  const head = SEPG.head, tail = SEPG.tail, list = SEPG.list, ships = SEPG.ships;
+  head.fill(-1); list.length = 0; ships.length = 0;
+  for (const e of G.entities) {
+    if (!e.alive || e.kind !== 'unit' || (e.cls === 'air' && e.def.fly === 'jet') || e.inHouse) continue;
+    const air = isAirborne(e);
+    if (e.cls === 'air' && !air) continue;
+    const bx = Math.floor(e.x / 32), by = Math.floor(e.y / 32);
+    if (bx < 0 || by < 0 || bx >= GW || by >= GH) return false;   // (off the grid: the Map version, whose keys fold there)
+    if (e.def.naval) ships.push(e);
+    const c = (air ? LAY : 0) + bx * GH + by, i = list.length;
+    if (i >= SEPG.next.length) { const n2 = new Int32Array(SEPG.next.length * 2); n2.set(SEPG.next); SEPG.next = n2; }
+    SEPG.next[i] = -1;
+    if (head[c] < 0) head[c] = i; else SEPG.next[tail[c]] = i;
+    tail[c] = i;
+    list.push(e);
+  }
+  const next = SEPG.next;
+  if (SIMOPT.sepSoA) { sepPairsSoA(list, head, next, GW, GH, LAY); if (ships.length > 1) shipSeparate(ships); return true; }
+  for (let li = 0; li < list.length; li++) {
+    const a = list[li];
+    const air = isAirborne(a), base = air ? LAY : 0, bx = Math.floor(a.x / 32), by = Math.floor(a.y / 32);
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      const cx = bx + ox, cy = by + oy;
+      if (cx < 0 || cy < 0 || cx >= GW || cy >= GH) continue;   // (the Map version finds nothing there either: no unit stood off the grid)
+      for (let j = head[base + cx * GH + cy]; j >= 0; j = next[j]) {
+        const o = list[j];
+        if (o.id <= a.id || (!air && (a.def.naval || o.def.naval))) continue;
+        const sa = !air && a.squeezeT > G.t, so = !air && o.squeezeT > G.t;
+        if (sa && so && alliedSides(a.team, o.team)) continue;
+        const rr = (a.def.r + o.def.r) * (air ? 1.2 : a.team === o.team ? 1.4 : 1);
+        const dx = o.x - a.x, dy = o.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= rr) continue;
+        const nx = d > 0.01 ? dx / d : Math.random() - 0.5, ny = d > 0.01 ? dy / d : Math.random() - 0.5;
+        const push = Math.min(air ? 2 : 3, (rr - d) * 0.5);
+        let wa = (a.setup >= 1 ? 0.02 : a.cls === 'inf' ? 1 : 0.4) * (a.moving ? 0.5 : 1), wo = (o.setup >= 1 ? 0.02 : o.cls === 'inf' ? 1 : 0.4) * (o.moving ? 0.5 : 1);
+        if ((sa || so) && alliedSides(a.team, o.team)) { if (sa) wa = 0; else wo = 0; }
+        const ws = wa + wo;
+        if (air) { a.x -= nx * push * wa / ws; a.y -= ny * push * wa / ws; o.x += nx * push * wo / ws; o.y += ny * push * wo / ws; }
+        else { tryMove(a, -nx * push * 2 * wa / ws, -ny * push * 2 * wa / ws); tryMove(o, nx * push * 2 * wo / ws, ny * push * 2 * wo / ws); }
+      }
+    }
+  }
+  if (ships.length > 1) shipSeparate(ships);
+  return true;
+}
+// sepSoA: separateFlat's pair loop with each unit's fixed facts for this step read from typed arrays by its place
+// in the list (its id, naval, spacing radius, side, airborne, squeezing, and its push weight from setup, class and moving),
+// filled as the list is built, instead of from the unit objects for every pair: most pairs are turned away by the id test
+// before anything else is read. Positions are read from the units as before (the pushes move them as the loop goes), and the
+// pairs are visited in the very same order with the same arithmetic: tryMove changes only x and y (and wire), which nothing
+// stored here depends on. The weights are the same expressions, kept as doubles.
+const SEPS = { cap: 0, id: null, nav: null, r: null, team: null, w: null, sq: null, air: null };
+function sepPairsSoA(list, head, next, GW, GH, LAY) {
+  const n = list.length;
+  if (SEPS.cap < n) { const c = Math.max(n, SEPS.cap * 2, 1024); SEPS.cap = c; SEPS.id = new Float64Array(c); SEPS.nav = new Uint8Array(c); SEPS.r = new Float64Array(c); SEPS.team = new Int32Array(c); SEPS.w = new Float64Array(c); SEPS.sq = new Uint8Array(c); SEPS.air = new Uint8Array(c); }
+  const ID = SEPS.id, NAV = SEPS.nav, RR = SEPS.r, TM = SEPS.team, WT = SEPS.w, SQ = SEPS.sq, AIR = SEPS.air, t = G.t;
+  for (let i = 0; i < n; i++) {
+    const e = list[i], air = isAirborne(e);
+    ID[i] = e.id; NAV[i] = e.def.naval ? 1 : 0; RR[i] = e.def.r; TM[i] = e.team; AIR[i] = air ? 1 : 0;
+    SQ[i] = !air && e.squeezeT > t ? 1 : 0;
+    WT[i] = (e.setup >= 1 ? 0.02 : e.cls === 'inf' ? 1 : 0.4) * (e.moving ? 0.5 : 1);
+  }
+  for (let li = 0; li < n; li++) {
+    const a = list[li], air = AIR[li] === 1, base = air ? LAY : 0, bx = Math.floor(a.x / 32), by = Math.floor(a.y / 32);
+    const aid = ID[li], anav = NAV[li], ar = RR[li], at = TM[li], sa = SQ[li] === 1, wa0 = WT[li];
+    for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+      const cx = bx + ox, cy = by + oy;
+      if (cx < 0 || cy < 0 || cx >= GW || cy >= GH) continue;
+      for (let j = head[base + cx * GH + cy]; j >= 0; j = next[j]) {
+        if (ID[j] <= aid || (!air && (anav || NAV[j]))) continue;
+        const so = SQ[j] === 1;
+        if (sa && so && alliedSides(at, TM[j])) continue;
+        const rr = (ar + RR[j]) * (air ? 1.2 : at === TM[j] ? 1.4 : 1);
+        const o = list[j], dx = o.x - a.x, dy = o.y - a.y;
+        const d = Math.hypot(dx, dy);
+        if (d >= rr) continue;
+        const nx = d > 0.01 ? dx / d : Math.random() - 0.5, ny = d > 0.01 ? dy / d : Math.random() - 0.5;
+        const push = Math.min(air ? 2 : 3, (rr - d) * 0.5);
+        let wa = wa0, wo = WT[j];
+        if ((sa || so) && alliedSides(at, TM[j])) { if (sa) wa = 0; else wo = 0; }
+        const ws = wa + wo;
+        if (air) { a.x -= nx * push * wa / ws; a.y -= ny * push * wa / ws; o.x += nx * push * wo / ws; o.y += ny * push * wo / ws; }
+        else { tryMove(a, -nx * push * 2 * wa / ws, -ny * push * 2 * wa / ws); tryMove(o, nx * push * 2 * wo / ws, ny * push * 2 * wo / ws); }
+      }
+    }
+  }
+}
 function separate() {
-  const buckets = new Map();
-  const list = [], ships = [];
+  if (SIMOPT.sepFlat && separateFlat()) return;
+  let buckets, list, ships;
+  if (SIMOPT.sepReuse) { for (const b of SEPB.used) b.length = 0; SEPB.used.length = 0; buckets = SEPB.m; list = SEPB.list; list.length = 0; ships = SEPB.ships; ships.length = 0; if (buckets.size > 20000) buckets.clear(); }
+  else { buckets = new Map(); list = []; ships = []; }
   for (const e of G.entities) {
     if (!e.alive || e.kind !== 'unit' || (e.cls === 'air' && e.def.fly === 'jet') || e.inHouse) continue;
     const air = isAirborne(e);
@@ -8505,6 +8643,7 @@ function separate() {
     const key = (air ? 100000 : 0) + Math.floor(e.x / 32) * 200 + Math.floor(e.y / 32);
     let b = buckets.get(key);
     if (!b) { b = []; buckets.set(key, b); }
+    if (SIMOPT.sepReuse && !b.length) SEPB.used.push(b);
     b.push(e); list.push(e);
   }
   for (const a of list) {
@@ -8820,7 +8959,7 @@ function boltStrike(at) {   // (at: a cell, for recorders)
   for (let i = 0; i < 200 && c < 0; i++) { const k = Math.floor(Math.random() * NCELLS); if (G.terr[k] !== 4) c = k; }
   if (c < 0) return;
   const x = (cellX(c) + Math.random()) * CELL, y = (cellY(c) + Math.random()) * CELL;
-  const tgt = G.entities.find((e) => e.alive && e.kind === 'bld' && e.buildT >= 1 && cellX(c) >= e.cx && cellX(c) < e.cx + e.w && cellY(c) >= e.cy && cellY(c) < e.cy + e.h)
+  const tgt = ENT('bld').find((e) => e.alive && e.kind === 'bld' && e.buildT >= 1 && cellX(c) >= e.cx && cellX(c) < e.cx + e.w && cellY(c) >= e.cy && cellY(c) < e.cy + e.h)
     || (G.spans || []).find((s) => s.alive && s.cells.includes(c))
     || (G.houses || []).find((h) => h.alive && cellX(c) >= h.cx && cellX(c) < h.cx + h.w && cellY(c) >= h.cy && cellY(c) < h.cy + h.h) || null;   // a village house burns too
   const seed = (Math.random() * 1e6) | 0;
@@ -8874,7 +9013,8 @@ function updateEffects(dt) {
   G.inFx = false;
   capFx('smoke', FX_CAP.smoke);
   capFx('fire', FX_CAP.fire);
-  G.effects = G.effects.filter((fx) => fx.t < fx.life);
+  if (SIMOPT.fxInPlace) { const E = G.effects; let k = 0; for (let i = 0; i < E.length; i++) { const fx = E[i]; if (fx.t < fx.life) E[k++] = fx; } E.length = k; }
+  else G.effects = G.effects.filter((fx) => fx.t < fx.life);
 }
 // Caps on smoke puffs and flames alive at once over the whole map (owner, 2026-12-02, both modes: the co-op on Twin Lakes
 // fell to 10 fps on a PC with 1,788 effects in view while burning bases and woods piled them up). Over a cap, the puffs

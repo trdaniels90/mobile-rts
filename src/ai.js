@@ -439,7 +439,7 @@ function aiExpandField(team) {
   if (!walk) return null;
   // Teammates' bases and the fields they mine are theirs: not beside a teammate's Construction Yard (as its own), nor at
   // a field with a teammate's refinery by it (owner, 2026-11-21: a raider ally expanded next to the player).
-  const mates = G.entities.filter((b) => b.alive && b.kind === 'bld' && b.team !== team.id && alliedSides(b.team, team.id) && (b.type === 'cy' || b.type === 'refinery'));
+  const mates = ENT('bld').filter((b) => b.alive && b.kind === 'bld' && b.team !== team.id && alliedSides(b.team, team.id) && (b.type === 'cy' || b.type === 'refinery'));
   const plans = G.teams.filter((t) => t.id !== team.id && alliedSides(t.id, team.id) && t.expField).map((t) => t.expField);
   let best = null, bs = 0;
   for (const f of G.oreFields) {
@@ -918,7 +918,7 @@ function aiBridges(team) {
   team.spanT = G.t + 10;
   const down = G.spans.filter((s) => !s.alive);
   if (!down.length) return;
-  const friends = G.entities.filter((u) => u.alive && u.kind === 'unit' && u.def.engineer && alliedSides(u.team, team.id));
+  const friends = ENT('unit').filter((u) => u.alive && u.kind === 'unit' && u.def.engineer && alliedSides(u.team, team.id));
   const taken = new Set(friends.filter((u) => u.order.type === 'engineer').map((u) => u.order.target));
   const idle = friends.filter((u) => u.team === team.id && u.order.type !== 'engineer' && !u.chute);
   for (const u of idle) {
@@ -2572,7 +2572,7 @@ const AI_RES_UNITS = { counter: ['jet'], escort: ['sentinel'], armup: ['mob'], i
 // How many of those units make a research worth it: two, or one where one is the whole use (one Radar Truck sweeps; Command Relay
 // widens the one Command Carrier the Soviet computer keeps, aiCarrier: it is not considered until that carrier is on the field).
 const AI_RES_MIN = { sweep: 1, relay: 1 };
-const aiResUseful = (team, id) => !AI_RES_UNITS[id] || (UPGRADES[id] && !UPGRADES[id].test && G.entities.filter((e) => e.alive && e.kind === 'unit' && e.team === team.id && AI_RES_UNITS[id].includes(e.type)).length >= (AI_RES_MIN[id] || 2));
+const aiResUseful = (team, id) => !AI_RES_UNITS[id] || (UPGRADES[id] && !UPGRADES[id].test && ENT('unit').filter((e) => e.alive && e.kind === 'unit' && e.team === team.id && AI_RES_UNITS[id].includes(e.type)).length >= (AI_RES_MIN[id] || 2));
 // The Soviet computer's Command Carrier (Round 13): it keeps one (bought once it has an infantry group, and again two minutes after one
 // is lost) and gives it to its largest group of infantry (CAR_GROUP or more within the carrier's aura of each other; the same group
 // kept while CAR_KEEP of it live). It drives to the group and sets up (DEPLOY) when the group has stopped near it; when the group moves

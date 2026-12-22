@@ -79,7 +79,12 @@ const SaveGame = (() => {
     nodes.forEach((n, i) => {
       const o = objs[i];
       if (Array.isArray(n)) for (let j = 0; j < n.length; j++) o[j] = dec(n[j]);
-      else for (const k in n) o[k] = dec(n[k]);
+      else {
+        // (SIMOPT.unitShape, world.js: a unit or structure is laid out as addUnit / addBuilding lay them out, its later fields after, so a
+        // loaded battle's entities share one layout too; a field it does not have stays undefined, which reads as missing)
+        if (typeof SIMOPT === 'object' && SIMOPT.unitShape && n.def && (n.kind === 'unit' || n.kind === 'bld')) for (const k of n.kind === 'unit' ? UNIT_BASE.concat(UNIT_LATE) : BLD_BASE.concat(BLD_LATE)) o[k] = undefined;
+        for (const k in n) o[k] = dec(n[k]);
+      }
       if (!Array.isArray(o) && GONE[o.type]) o.type = GONE[o.type];
       else if (Array.isArray(o)) for (let j = 0; j < o.length; j++) if (GONE[o[j]]) o[j] = GONE[o[j]];
     });

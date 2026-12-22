@@ -197,7 +197,7 @@ function powerBase(team, key) {
   if (!n) return true;
   if (n === 'radar') return hasRadar(team);   // (Radar Sweep: a live Radar Truck)
   if (n === 'route') return tunnelsOf(team).some((b) => !b.fwd);   // (a finished Tunnel Network)
-  return G.entities.some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === n && e.buildT >= 1 && e.sellT <= 0);
+  return ENT('bld').some((e) => e.alive && e.kind === 'bld' && e.team === team.id && e.type === n && e.buildT >= 1 && e.sellT <= 0);
 }
 const powerTierOf = (team, key) => { const n = genActive(team) && genPowerNode(team, key); return n ? Math.max(1, genTier(team, n.id) + (n.base || 0)) : 1; };
 // The Spy Plane's reveal radius in cells (Forward Observers: wider).
@@ -395,7 +395,7 @@ function genLaunch(team, key, x, y) {
     for (const u of vs) { u.genRep = { until: G.t + dur, rate: share / dur }; G.effects.push({ type: 'ring', x: u.x, y: u.y, t: 0, life: 1, color: 'rgba(120,230,140,0.95)' }); }
     G.effects.push({ type: 'warn', shape: 'circle', kind: 'heal', x, y, r: P.r, t: 0, life: 1.2, warnTeam: team.id });
   } else if (key === 'suppress') {
-    const defs = G.entities.filter((b) => b.alive && b.kind === 'bld' && b.def.defense && b.def.weapon && hostile(b.team, team.id) && knownTo(team.id, b) && near(b, P.r + CELL));
+    const defs = ENT('bld').filter((b) => b.alive && b.kind === 'bld' && b.def.defense && b.def.weapon && hostile(b.team, team.id) && knownTo(team.id, b) && near(b, P.r + CELL));
     if (!defs.length) { say(team.id, 'No enemy defences known there'); return false; }
     genWarn(team, { shape: 'circle', kind: 'emp', x, y, r: P.r, life: P.warn, lead: P.warn, say: 'Warning: electronic attack' });
     strikes.push({ kind: 'suppress', team: team.id, x, y, at: G.t + P.warn, dur: P.dur });
