@@ -8018,3 +8018,20 @@ simulation changes.
   - Taylor's 4K run: the display runs at 240 Hz (frame times are whole 4.17 ms steps). It measured full resolution and light:
     autoRes and the lighter light could not engage at those frame times.
 - Findings and the hardware measurement plan in full: the Phase 2.13 performance report (scratch `p213/perf/REPORT.md`).
+
+## Engine savings (`SIMOPT`) and memory between battles
+
+From the private engine work (Phases 0E to 0H). The battles are the same, step for step; only the work is less.
+
+- **Simulation** (`SIMOPT` in `world.js`, all on): `kindIdx` (structures and units in lists of their own: `ENT('bld')`, `ENT('unit')`),
+  `sepReuse`, `sepFlat` and `sepSoA` (unit separation without new Maps and arrays every step), `fxInPlace` (ended effects taken out in
+  place), `unitShape` (every unit and structure has its later fields from the start, as `undefined`, so they share an object layout).
+- **Memory** (browser only): `modeldrop` and `housepics` in `art.js` (the last battle's village house models and pictures go when the
+  next one starts), `ghostFree` in `gl.js` (the buffers of the land past the map's edge and the patch texture are deleted).
+- **Rules when changing `world.js`:** `G.entities` grows by push or is replaced whole, never changed in place. Never test an entity's
+  field with `in`, `hasOwnProperty` or a key count: use `=== undefined`. `tryMove` may write only `x`, `y` and `wire` on a unit
+  (`sepPairsSoA` reads the rest once a step). `G.entities.filter(...)` is always right in place of `ENT(...)`, only slower.
+- **After any merge that touches `world.js`:** `node tools/sim/engine-release.js <repo>`.
+- **Going back:** `SIMOPT_ON = false` in `world.js` (everyone, next release); `?simopt=0` in the address (one device); `RH_SIMOPT=0` in
+  the game server's environment. For memory: `?modeldrop=0`, `?housepics=0`, `?ghostfree=0`. Saves, replays and online play are the same
+  either way, and mixing is safe.
