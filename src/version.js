@@ -4,13 +4,16 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
-  { v: '2026.12.20', date: '20 December 2026', title: 'New PC command interface', groups: [
+  { v: '2026.12.22', date: '22 December 2026', title: 'Fog of war and a new PC interface', groups: [
     ['New', [
+      'Fog of war: ground you have explored dims when none of your units or structures can see it. Enemy units there vanish, and enemy structures, walls and ore stay as you last saw them (LAST SEEN) until you look again. Allies share their sight, and reconnaissance powers light up the ground while they last.',
+      'The computer plays by the same rule: it no longer aims at units it cannot see, and attacks bases as it last saw them.',
       'Computers: a redesigned sidebar (credits on top, Menu and Objectives, your General Rank, a larger radar, Repair and Sell, clear tabs and two columns of larger production cards) in each faction\'s own metal style.',
       'Computers: a thin command strip along the bottom of the battlefield replaces the floating panel, for buildings, single units and whole armies: portraits, counts by type, health, orders, stance and abilities, with tooltips that name each key.',
       'Computers: illustrated portraits for every unit and building.',
     ]],
     ['Changed', [
+      'Units and defences no longer fire at enemies out of your sight. Routes are planned on the ground you know: a way closed out of sight is found out on arrival.',
       'Allied Sniper Program: a General Rank 3 choice for 1 point, Snipers $700, no more than 5 alive or in training at a time. Saved games with more keep them all, but cannot train another until fewer than 5 remain.',
     ]],
     ['Fixed', [

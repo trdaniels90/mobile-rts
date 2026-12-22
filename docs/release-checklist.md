@@ -1,5 +1,8 @@
 # Private release procedure and rollback plan (Phase 2.13, revised Phases 2.14 and 2.15, 2026-12-21)
 
+**2026.12.22:** on Taylor's instruction (2026-12-22) the UI candidate `rc/2.15` and the dynamic fog R4 (`rc/fog`) were merged (`rc/2.16`) and
+released together. The identifiers in section 0 describe the UI-only candidate before that; the steps below still apply.
+
 This page is the single authoritative procedure for the release now held in private testing. It replaces the Phase 2.10 to 2.12
 versions of this page (their stale branch names, commits and step numbers are listed at the end). CLAUDE.md "Releasing" is the
 general procedure for ordinary releases; where the two differ for this release, this page applies, and every live step below names
