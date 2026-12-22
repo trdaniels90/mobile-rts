@@ -78,6 +78,8 @@ const KEYS = ['n', 'fps', 'low1', 'p50', 'p95', 'p99', 'max', 'o33', 'o50', 'sta
     ok(p.gpu && (typeof p.gpu.avgMs === 'number' ? p.gpu.samples > 0 : /unavailable/.test(p.gpu.timer)), `GPU timer reported or named unavailable (${p.gpu && (p.gpu.avgMs != null ? p.gpu.avgMs + ' ms' : p.gpu.timer)})`);
     ok(p.bound && typeof p.bound.mainThreadPct === 'number' && (p.gpu.avgMs == null ? p.bound.gpuPct === null : true), 'CPU against GPU: no GPU share claimed without a timer');
     ok(p.pacing && p.longFrames && 'loaf' in p.longFrames && 'gcFalls' in p.longFrames, 'pacing and long frames recorded');
+    { const S = p.state || {}; ok(!!S.framebuffer && /^\d+x\d+$/.test(S.framebuffer.glDrawingBuffer || '') && S.gpuTiming && typeof S.gpuTiming.available === 'boolean' && S.autoRes && typeof S.autoRes.lowered === 'boolean' && S.lighting && 'refreshHz' in S,
+      `the run's conditions recorded (Phase 2.14): refresh, framebuffer, GPU timing availability, auto-resolution, lighting ${JSON.stringify(S).slice(0, 260)}`); }
     ok(p.resolution && p.resolution.internal.length && /game DPR/.test(p.resolution.internal[0]) && p.resolution.hud && p.resolution.hud.hud === 'r4' && p.resolution.devicePixelRatio === 1, `internal resolution and HUD apart from CSS and DPR (${p.resolution && p.resolution.internal[0]})`);
     ok(p.overhead && p.overhead.usPerCall > 0, `overhead estimated (${p.overhead && p.overhead.estMsPerFrame} ms a frame here)`);
     const txt = await page.evaluate((o) => DiagProf.text(o, '  '), p);

@@ -7938,6 +7938,19 @@ the interval from a setImmediate loop, missed it once: a tick came first and the
   the old socket is carried out once when it arrives (10 of 10). Not a duplicate (net.js sends it once) and the snapshots carry
   the result, but it can arrive after newer orders from the new socket. Ignoring such orders would lose them instead.
 
+### Connection ownership (Phase 2.15 A1, server only)
+
+A seat (or a spectator's place) belongs to the socket that took it last. Every take (create, join, rejoin with the same gid)
+raises `seat.gen`, and the socket's state keeps the generation it took (`st.gen`). `onMessage` checks `owns(ws, st)` first: a
+socket that is no longer its seat's (superseded by a reconnect, or let go by drop, leave or removeSpec) changes nothing. Its
+orders, lobby choices (setup, lobby, faction, team, mate), saves and loads, savequit, away/back, chat and marks, quit, watch, bye,
+savereplay and loading progress are counted and dropped (logged for the first three and every hundredth); a ping is still answered
+but does not count as hearing from the seat. Before this (Phase 2.14 A3, 3 of 3 trials) a late move on the old socket overrode the
+newer one, and a stale `away` held the battle, a stale chat was relayed and a stale `bye` removed the seat (the scenarios in
+`tools/sim/conn-ownership.js` fail 9 checks on the 2.14 server). The page is unchanged: a page's own reconnect already ignores its
+old socket's close (`link !== L`), and two pages never share a gid (it is made per page), so two tabs are two players.
+Command sequence numbers (ordering and duplicates across sockets) remain a written proposal pending a compatibility check.
+
 ## Release procedure corrected, version selection tool (Phase 2.13, 2026-12-21, docs and tools only, no game change)
 
 - `docs/release-checklist.md` is now the one private release procedure: identifiers (candidate `rc/2.13`; the final candidate

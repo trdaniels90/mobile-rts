@@ -711,8 +711,20 @@ function relayTalk(R, s, m) {
   for (const o of R.seats) if (o !== s && o.ws && !o.left && (!team || allyOfSeat(R, o) === ally)) send(o.ws, out);
 }
 
+// Connection ownership (Phase 2.15): a seat (or a spectator's place) belongs to the socket that took it last. Each take
+// raises the seat's generation (seat.gen) and the socket remembers the one it took (st.gen). A socket that is no longer the
+// seat's (superseded by a reconnect, or let go: drop, leave) changes nothing: no order, lobby choice, away/back, chat or
+// ping, save, quit or replay; its frames are counted and dropped. A ping is still answered (only the answer, nothing kept).
+function owns(ws, st) { return !!st.seat && st.seat.ws === ws && st.gen === st.seat.gen; }
+let staleDropped = 0;
 function onMessage(ws, m, st) {
   const R = st.room, s = st.seat;
+  if (R && s && !owns(ws, st)) {
+    if (m.k === 'ping') { send(ws, { k: 'pong', t: m.t }); return; }
+    staleDropped++; s.staleDropped = (s.staleDropped || 0) + 1;
+    if (s.staleDropped <= 3 || s.staleDropped % 100 === 0) log(R.code, s.name, 'message from a superseded connection dropped:', String(m.k).slice(0, 12), '(gen', st.gen, 'of', s.gen + ')');
+    return;
+  }
   if (m.k === 'ping') { send(ws, { k: 'pong', t: m.t }); if (s) s.heard = Date.now(); return; }
   if (!R) {
     if (m.v !== VERSION) { send(ws, { k: 'err', why: 'version', v: VERSION }); ws.close(); return; }
@@ -727,7 +739,7 @@ function onMessage(ws, m, st) {
       room.drop = REBELS_TEST && ['24', '32'].includes(String(m.drop)) ? String(m.drop) : '32';   // (the drop rule, rank.js GEN_DROPS, the same way)   // (General Rank pacing for private playtests: the creator's ?pace=, only on a private test server)
       const seat = { gid: String(m.gid || newId()), pids: pidsOf(m), name: clean(m.name), ws, heard: Date.now(), slot: 0 };
       room.seats.push(seat);
-      st.room = room; st.seat = seat;
+      st.room = room; st.seat = seat; st.gen = seat.gen = 1;
       send(ws, { k: 'room', code, lead: true });
       sendLobby(room);
       log(code, 'created by', seat.name, '| rooms', rooms.size);
@@ -738,7 +750,7 @@ function onMessage(ws, m, st) {
       const sp = room.specs.find((x) => x.gid === String(m.gid));
       if (sp) {
         if (sp.ws && sp.ws !== ws) try { sp.ws.close(); } catch (_) {}
-        sp.ws = ws; sp.heard = Date.now(); st.room = room; st.seat = sp;
+        sp.ws = ws; sp.heard = Date.now(); st.room = room; st.seat = sp; st.gen = sp.gen = (sp.gen || 0) + 1;
         send(ws, { k: 'room', code: room.code, lead: false });
         if (room.phase === 'battle' && sp.peer) { sp.peer = specPeer(room, true); if (room.boot) sendBoot(room); else send(ws, { k: 'run' }); }
         else if (room.phase === 'battle' && room.specStart) specLate(room, sp);   // (went away while still loading)
@@ -751,7 +763,7 @@ function onMessage(ws, m, st) {
         if (room.specs.length >= SPEC_MAX) { send(ws, { k: 'err', why: 'full' }); ws.close(); return; }
         const spec = { gid: String(m.gid || newId()), pids: pidsOf(m), name: clean(m.name), ws, heard: Date.now(), spec: true };
         room.specs.push(spec);
-        st.room = room; st.seat = spec;
+        st.room = room; st.seat = spec; st.gen = spec.gen = 1;
         send(ws, { k: 'room', code: room.code, lead: false });
         if (late) specLate(room, spec); else sendLobby(room);
         log(room.code, spec.name, late ? 'watches, from ' + Math.round(room.G.t) + ' s' : 'watches');
@@ -762,7 +774,7 @@ function onMessage(ws, m, st) {
       if (seat && !seat.left) {
         if (seat.ws && seat.ws !== ws) try { seat.ws.close(); } catch (_) {}
         seat.ws = ws; seat.heard = Date.now(); seat.away = false;
-        st.room = room; st.seat = seat;
+        st.room = room; st.seat = seat; st.gen = seat.gen = (seat.gen || 0) + 1;
         send(ws, { k: 'room', code: room.code, lead: room.seats[0] === seat });
         if (room.phase === 'battle' && seat.peer) {
           const was = seat.peer;
@@ -780,7 +792,7 @@ function onMessage(ws, m, st) {
       if (slot === undefined) { send(ws, { k: 'err', why: 'full' }); ws.close(); return; }
       seat = { gid: String(m.gid || newId()), pids, name: clean(m.name), ws, heard: Date.now(), slot };
       room.seats.push(seat);
-      st.room = room; st.seat = seat;
+      st.room = room; st.seat = seat; st.gen = seat.gen = 1;
       send(ws, { k: 'room', code: room.code, lead: false });
       sendLobby(room);
       log(room.code, seat.name, 'joined');
@@ -932,4 +944,4 @@ server.listen(PORT, () => {
   beat();
   setInterval(beat, 60000).unref();
 });
-module.exports = { rooms, server, Saves, replayMem };
+module.exports = { rooms, server, Saves, replayMem, staleCount: () => staleDropped };

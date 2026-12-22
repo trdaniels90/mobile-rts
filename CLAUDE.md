@@ -43,16 +43,26 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
 
 ## Releasing
 
+**Order and authority (owner-approved corrections, Phase 2.14):** the full private procedure, with every step marked AGENT or
+TAYLOR ONLY, is `docs/release-checklist.md`. Every step that publishes or contacts a remote (4, 4a, the push in 5, 6, 5a, 6a's
+check, any `git fetch` or `git ls-remote`) is done only when Taylor explicitly authorizes that step; the deployment order is 5
+(push), 6 (test build), then 5a (server) at once, from a clean checkout of the release commit, and the owner's and diagnostics
+builds (4, 4a) last (checklist D1-D6; the step numbers below are historical, the order is this one). **While a release hold is on, sessions do only the private steps (1-3 and
+local commits) and stop there.**
+
 1. Add an entry at the top of `RELEASES` in `src/version.js`. Versions look like `2026.10.29`,
    then `.1`, `.2`... on the same day. `VERSION` is the first entry. The menu shows its title, and
-   What's New carries a NEW badge until it is read.
+   What's New carries a NEW badge until it is read. Set the version from Taylor's chosen date with
+   `node tools/release/set-version.js <tree> <YYYY-MM-DD>` (`.N` for another release the same day; it refuses past dates). **A
+   rollback is always a new, higher version** (the Windows app only updates upwards): the previous release's code under the next
+   forward version (D -> D.1), never the old version number again (`docs/release-checklist.md`, rollback section).
 2. Check every script with `node --check`, and that the baked sprites are current: `node tools/bake-sprites.js <repo> --check`
-   (if stale, rebake: `node tools/bake-sprites.js <repo>`, see "Baked sprites" in `docs/NOTES.md`), and the HD sheets: `node tools/bake-sprites.js <repo> --hd --check` (rebake with `--hd` after every ordinary rebake; "HD graphics" in `docs/NOTES.md`), and the remaster prototype's small sheets: `--rm --check` (rebake `--rm` after every `--hd` rebake; "Remaster prototype" in `docs/NOTES.md`), and the baked ground: `node tools/bake-ground.js <repo> --check` and its compressed copy for phones: `node tools/bake-etc.js <repo> --check` (rebake with `node tools/bake-etc.js <repo>` after every ground rebake), and the baked crags: `node tools/bake-cliffs.js <repo> --check` and the HD crags: `node tools/bake-cliffs.js <repo> --hd --check` (rebake with `--hd` after every ordinary crag rebake; "HD ground" in `docs/NOTES.md`), and (once the WebGL renderer is in) the baked
+   (if stale, rebake: `node tools/bake-sprites.js <repo>`, see "Baked sprites" in `docs/NOTES.md`), and the HD sheets: `node tools/bake-sprites.js <repo> --hd --check` (rebake with `--hd` after every ordinary rebake; "HD graphics" in `docs/NOTES.md`), and the remaster prototype's small sheets: `--rm --check` (rebake `--rm` after every `--hd` rebake; "Remaster prototype" in `docs/NOTES.md`), and the baked ground: `node tools/bake-ground.js <repo> --check` (it holds back six maps by design: see its output) and its compressed copy for phones: `node tools/bake-etc.js <repo> --check` (rebake with `node tools/bake-etc.js <repo>` after every ground rebake), and the baked crags: `node tools/bake-cliffs.js <repo> --check` and the HD crags: `node tools/bake-cliffs.js <repo> --hd --check` (rebake with `--hd` after every ordinary crag rebake; "HD ground" in `docs/NOTES.md`), and (once the WebGL renderer is in) the baked
    normal maps: `node tools/bake-normals.js <repo> --check` (rebake with `node tools/bake-normals.js <repo>` after every sprite
    rebake; see "WebGL renderer" in `docs/NOTES.md`).
 3. Build the single file: `python3 scripts/build-single-file.py <out.html>`. Load it in headless
    Playwright and start a game to check it runs without errors.
-4. **Owner's build:** publish `<out.html>` (and, when they changed, the files in `sprites/` as `sprites/<name>`, in `sprites-hd/` and `normals-hd/` the same way and in `grounds/` as `grounds/<path>` (the `.etc` files too: over 64 MiB in all, so publish them in several calls), and in `cliffs/` and `cliffs-hd/` as `cliffs/<path>` and `cliffs-hd/<path>`, and in `normals/` as `normals/<name>`) to the artifact URL above with the Artifact tool
+4. **Owner's build (TAYLOR-AUTHORIZED):** publish `<out.html>` (and, when they changed, the files in `portraits/` as `portraits/<name>` (HUD4 needs them), in `sprites/` as `sprites/<name>`, in `sprites-hd/` and `normals-hd/` the same way and in `grounds/` as `grounds/<path>` (the `.etc` files too: over 64 MiB in all, so publish them in several calls), and in `cliffs/` and `cliffs-hd/` as `cliffs/<path>` and `cliffs-hd/<path>`, and in `normals/` as `normals/<name>`) to the artifact URL above with the Artifact tool
    (artifact slug `d3b16e49-e1b0-4114-9609-965e7c8a302b`; `get_artifact` for the base version).
    `publish_files` only reads files inside the repo folder, so build to `.build/index.html`, publish,
    then `rm -rf .build` (it is not gitignored, and the Stop hook complains about untracked files).
@@ -62,13 +72,16 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
    private diagnostics artifact https://claude.ai/artifact/RfmVvkZZNSYD2mS5kpZxJr (slug `c7c503b1-13e1-4eb1-b2d1-688bf99a8117`),
    so the owner can measure each update on their phone. Never share it or publish `--diag` anywhere else. Reading its data
    and testing on a phone: `docs/diagnostics.md`.
-5. Commit, then push the branch `claude/cross-platform-game-k2d9lb`.
-5a. **Game server:** phones only use the server when its version matches theirs (otherwise they play
+5. Commit, then (TAYLOR-AUTHORIZED) push the release commit to the branch: `git push origin
+   <RELEASE-COMMIT>:refs/heads/claude/cross-platform-game-k2d9lb` (a fast-forward; a stale local branch of that name is never
+   pushed).
+5a. **Game server (TAYLOR-AUTHORIZED; deploy it right AFTER step 6, not before: a server ahead of the test build refuses every
+   client until Pages is live):** phones only use the server when its version matches theirs (otherwise they play
    phone to phone, and team games are unavailable), so deploy it with every release that goes to
-   testers: `flyctl deploy --remote-only --depot=false --ha=false` from the repository root (see
+   testers. First check its health endpoint (`/`) shows `battles: 0`, since a deploy ends running battles. Then: `flyctl deploy --remote-only --depot=false --ha=false` from the repository root (see
    "Deploying the game server" in `docs/NOTES.md`).
-6. **Test build:** check `git merge-base --is-ancestor origin/main HEAD`, then run
-   `git push origin HEAD:main`. Poll `https://trdaniels90.github.io/mobile-rts/src/version.js`
+6. **Test build (TAYLOR-AUTHORIZED):** with the release commit checked out (HEAD = `<RELEASE-COMMIT>`), check
+   `git merge-base --is-ancestor origin/main HEAD`, then run `git push origin HEAD:main`. Poll `https://trdaniels90.github.io/mobile-rts/src/version.js`
    until it shows the new version.
 6a. **Windows app:** pushing a new `src/version.js` to `main` runs `.github/workflows/desktop.yml`, which builds
    the installer from `desktop/` (Electron, `electron-updater`) and publishes it as a GitHub Release

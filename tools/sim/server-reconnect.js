@@ -75,7 +75,8 @@ const NT = require('./net-trace.js');
     await A.waitForSelector('[data-on=start]', { timeout: 90000 });
     // (Start begins loading the battle on the page; on a loaded machine that can keep the page busy longer than a click waits for
     // its input to be handled, so the button is pressed from a timer and the test goes on.)
-    await A.evaluate(() => setTimeout(() => document.querySelector('[data-on=start]').click(), 0));
+    const lob = await startWhenReady(A, 90000);
+    console.log(`  lobby ready at Start: ${JSON.stringify(lob)}`);
     for (const P of [A, B]) await P.waitForFunction(() => Net.role === 'guest' && G.entities.length > 0 && !Net.waiting, null, { timeout: 120000 });
     for (const P of [A, B]) await P.evaluate(() => { const m = G.entities.find((e) => e.alive && e.team === G.me && e.type === 'mcv'); if (m) deployFob(m); });
     for (const P of [A, B]) await P.waitForFunction(() => G.entities.some((e) => e.alive && e.team === G.me && e.type === 'cy'), null, { timeout: 90000 });
@@ -356,3 +357,23 @@ const NT = require('./net-trace.js');
   console.log(ok ? 'PASS' : 'FAIL');
   process.exit(ok ? 0 : 1);
 })().catch((e) => { console.log('ERROR', e && e.stack); console.log('FAIL'); process.exit(1); });
+
+// Start, pressed only when the lobby is ready (Phase 2.15 A2, as rollback-rehearsal.js in 2.14 A1): the readiness check and the click
+// happen in one task on the page (a timer, so a busy page never blocks the test), and what the lobby held at that moment is returned.
+// Server lobby: connected, the server's ready (both players seated) and Start enabled. Phone to phone: connected with a guest.
+async function startWhenReady(P, ms, p2p) {
+  await P.evaluate((p2p) => {
+    window.__rhStart = null; const t0 = performance.now();
+    const tick = () => {
+      const L = typeof Net !== 'undefined' && Net.lobby, b = document.querySelector('[data-on=start]:not([disabled])'), any = document.querySelector('[data-on=start]');
+      const ready = !!L && (p2p ? !!(L.connected && L.guest) : !!(L.via === 'server' && L.connected && L.ready));
+      if (!(ready && b)) { window.__rhStartLast = { via: L && L.via, connected: !!(L && L.connected), ready: !!(L && L.ready), guest: !!(L && L.guest), start: any ? (any.disabled ? 'disabled' : 'enabled') : 'none' }; setTimeout(tick, 50); return; }
+      const st = { via: L.via, ready: !!L.ready, players: L.players, slots: (L.slots || []).map((x) => (x.ai ? 'ai' : x.name ? 'player' : 'open') + ':' + x.faction).join(', '), waitedMs: Math.round(performance.now() - t0) };
+      b.click(); window.__rhStart = st;
+    };
+    setTimeout(tick, 0);
+  }, !!p2p);
+  try { await P.waitForFunction(() => window.__rhStart, null, { timeout: ms }); }
+  catch (e) { throw new Error(`Start: the lobby never became ready in ${ms} ms; last seen ${JSON.stringify(await P.evaluate(() => window.__rhStartLast).catch(() => null))}`); }
+  return P.evaluate(() => window.__rhStart);
+}
