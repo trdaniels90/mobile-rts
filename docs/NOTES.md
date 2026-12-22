@@ -3811,7 +3811,7 @@ Owner's pick, 2026-11-30, passed on by the contributor: "I think the raider pers
   reach of the buildings there (`aiOutpostYard`; `team.naval.yardAt` tells `aiFindSpot` where it goes). Yards by Outposts do not
   count toward the two at home. Measured (raider v turtle, 15 min): Outposts with 4 to 5 guns, yards beside those by the sea.
 
-## Dynamic fog of war (2026-12-21, owner's item 17, both modes, not released: private branch `rc/fog`)
+## Dynamic fog of war (2026-12-21, owner's item 17, both modes, released in 2026.12.22)
 
 - Owner: "Dynamic StarCraft-style fog of war": three visibility states, explored areas dimmed (begin about 40%), a smooth fade of
   about 0.5 s, last-known enemy buildings and ore, recon gives live sight for a while, radar and the computer under the same rules.
@@ -6611,7 +6611,7 @@ existing TPACK_CLIFF_V4 colour band on the V5 heights for both resolutions and u
 stock bakers alone omit those texture steps. Check `node tools/sim/terrain-bakes.js <repo> copperbay` and
 inspect the ramps and shore in Explore Map after any rebake.
 
-## Guardrail bridges on Twin Lakes, Rivergate City and Berlin (contributor's change by JGFortanelli, branch `friend/maps-bluffs-reskin`, looks only, not released)
+## Guardrail bridges on Twin Lakes, Rivergate City and Berlin (contributor's change by JGFortanelli, branch `friend/maps-bluffs-reskin`, looks only, released in 2026.12.22)
 
 A stand-in until the owner's own bridge art goes in; it replaced an earlier steel-truss Blender render (`bridge-steel`, removed).
 
@@ -7659,7 +7659,7 @@ since the match ended), so a death on the debrief or menu is still caught; `park
   ground are freed (WeakRef check), and a continue at minute 12 has 337 tiles at 18 and 531 MB of pictures at 21 (was 722
   and 902). Other caches holding `{ g: G }` refresh as soon as the new battle draws or runs, so they hold it only briefly.
 
-## Battle audio alerts: attack warnings, radar pings, production chimes, voice priority (2026-12-17, not released, private test build only, both modes; the server needs no change)
+## Battle audio alerts: attack warnings, radar pings, production chimes, voice priority (2026-12-17, released in 2026.12.22, both modes; the server needs no change)
 
 Taylor's design: keep the RTS voice, make crowded battles easier to follow. Not released: on the owner's private test
 artifact for listening first. New file `src/alerts.js` (in `index.html` and `sw.js`; client only, not loaded by the server).

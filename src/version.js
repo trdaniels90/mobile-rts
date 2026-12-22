@@ -11,6 +11,8 @@ const RELEASES = [
       'Computers: a redesigned sidebar (credits on top, Menu and Objectives, your General Rank, a larger radar, Repair and Sell, clear tabs and two columns of larger production cards) in each faction\'s own metal style.',
       'Computers: a thin command strip along the bottom of the battlefield replaces the floating panel, for buildings, single units and whole armies: portraits, counts by type, health, orders, stance and abilities, with tooltips that name each key.',
       'Computers: illustrated portraits for every unit and building.',
+      'Battle alerts: a voice warns when your base or your forces are under attack, and the radar pings the spot. J, or a click on a ping, takes you there. Options has separate volumes for voice, attack alerts and interface.',
+      'A new look for Twin Isles, Twin Lakes, Rivergate City and Berlin, with new bridges on the last three (by JGFortanelli). Their layouts are unchanged.',
     ]],
     ['Changed', [
       'Units and defences no longer fire at enemies out of your sight. Routes are planned on the ground you know: a way closed out of sight is found out on arrival.',
