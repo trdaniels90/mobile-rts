@@ -93,7 +93,8 @@ async function order(p, at, did, mods) {
     G.fog[G.me].fill(1); G.seen = G.fog[G.me]; G.shroudDirty = true;
     const cy = buildingsOf(G.me).find((e) => e.type === 'cy');
     for (const u of unitsOf(G.me).concat(unitsOf(1))) u.alive = false;
-    window.__t = { cy, mine: addUnit('mtank', G.teams[G.me], cy.x + 60, cy.y + 110), foe: addUnit('mtank', G.teams[1], cy.x + 200, cy.y + 140) };
+    window.__t = { cy, mine: addUnit('mtank', G.teams[G.me], cy.x + 60, cy.y + 110), foe: addUnit('mtank', G.teams[1], cy.x + 150, cy.y + 140) };   // (within the tank's 5 cells of sight: dynamic fog hides an enemy further off, and a click there is a move)
+    for (let i = 0; i < 20; i++) update(1 / 30);   // (dynamic fog: the side's units look at what was just put down, as in play, before the pause)
     G.paused = true; G.selection = [];
   });
   let t = await p.evaluate(() => ({ x: __t.cy.x, y: __t.cy.y, mx: __t.mine.x, my: __t.mine.y, fx: __t.foe.x, fy: __t.foe.y }));
@@ -126,8 +127,9 @@ async function order(p, at, did, mods) {
     const ow = near(op.x + 60, op.y + 80), owc = cellOfPos(ow.x, ow.y); setWall(owc, WALLS.concrete.id, G.me, WALLS.concrete.hp);
     window.__t = {
       op, wall: cellCenter(wc), own: cellCenter(owc),
-      tank: addUnit('mtank', me, a.x, a.y), truck: addUnit('harv', me, a.x + 20, a.y + 10), foe: addUnit('mtank', G.teams[1], op.x + 70, op.y - 50),
+      tank: addUnit('mtank', me, a.x, a.y), truck: addUnit('harv', me, a.x + 20, a.y + 10), foe: addUnit('mtank', G.teams[1], op.x + 30, op.y - 50),   // (in the tank's sight, as above)
     };
+    for (let i = 0; i < 20; i++) update(1 / 30);   // (dynamic fog: the side's units look at what was just put down, as in play, before the pause)
     G.paused = true; G.selection = [];
     return { ox: op.x, oy: op.y };
   });
@@ -215,5 +217,6 @@ async function order(p, at, did, mods) {
   check(!e.dx && !e.dy, `edge: window in the background: still (${e.dx}, ${e.dy})`);
   if (p.errs.length) check(false, 'page errors: ' + p.errs.slice(0, 2).join(' | '));
   console.log(ok ? 'PASS' : 'FAIL');
+  if (!ok) process.exitCode = 1;   // (the runner reads the exit code: a FAIL here used to count as a pass)
   await b.close();
 })();
