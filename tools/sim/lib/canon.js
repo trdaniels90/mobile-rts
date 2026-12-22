@@ -20,6 +20,13 @@
 //   per entity: only `def` (the entity's data.js table; its `type` names it and is compared). Every other field of every unit
 //       and structure is compared, animation clocks included.
 // Functions, canvases, Maps and Sets inside anything are skipped (not data).
+//
+// (Engine 0H) The AUTHORITATIVE simulation hash, canonAuth() / canonAuthHash(): the same sections without the two fields the
+// drawing keeps on an entity, PRESENTATION_FIELDS: unit.idleFrom (art.js, when a soldier's idle pose began) and unit._key /
+// bld._key (ui.js, the draw-order key). Measured in 0G (equiv runs, per-checkpoint section diff): a battle drawn and the same
+// battle not drawn differ in these two fields only; no simulation, AI, net or save rule reads them (grep: they are written
+// and read in art.js and ui.js alone). canon() stays the FULL state, every field: keep reporting both, so a difference in a
+// presentation field is still seen, and named, rather than hidden.
 const CANON_SRC = `
 var CANON_SKIP = new Set(['effects', 'aftermath', 'marks', 'keepMarks', 'ground', 'tctx', 'dctx', 'props', 'birds', 'folk', 'hens', 'weather', 'clearSky', 'stormT',
   'selection', 'place', 'me', 'seen', 'shroudDirty', 'paused', 'groups', 'byId', 'tests', 'inFx', 'entities']);
@@ -57,6 +64,10 @@ var canonSections = () => {
 };
 var canon = () => { const S = canonSections(), H = {}; for (const k in S) H[k] = canonHash(S[k]); return H; };
 var canonText = (k) => canonSections()[k];
+var PRESENTATION_FIELDS = new Set(['idleFrom', '_key']);
+var canonAuth = () => { const H = canon(); for (const k of Object.keys(H)) { const f = k.slice(k.indexOf('.') + 1); if ((k.startsWith('unit.') || k.startsWith('bld.')) && PRESENTATION_FIELDS.has(f)) delete H[k]; } return H; };
+var canonAuthHash = (H) => { H = H || canonAuth(); return canonHash(Object.keys(H).sort().map((k) => k + '=' + H[k]).join('|')); };
+var canonPresentationDiff = (a, b) => canonDiff(a, b).filter((k) => PRESENTATION_FIELDS.has(k.slice(k.indexOf('.') + 1)));
 var canonDiff = (a, b) => Object.keys(Object.assign({}, a, b)).filter((k) => a[k] !== b[k]).sort();
 0`;
 module.exports = { CANON_SRC };
