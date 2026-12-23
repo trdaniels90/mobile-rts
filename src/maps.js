@@ -18,6 +18,10 @@ const MAPS = {
     teamSize: 2,   // the largest alliance it is made for (see BATTLES): 1 v 1, 2 v 2 and co-op
   },
   river: {
+    fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },
+    cliffTex: 'v4', cliffV5: true, shoreV6: true, v6Art: true, vegV7: true, vegArt: true,
+    groundV8: true, groundV8Art: true, rockV9: true, resV10: true, smoothGrass: true,
+    bridgeEnds: false,
     name: 'Three Crossings',
     img: 'maps/river.png',
     blurb: 'A winding river splits west from east. A bridge crosses it in the middle, and shallow fords in the far north and the south. Creeks and cliffs make chokepoints. Ore lies on both banks, with gems beside every base and out by the crossings.',
