@@ -423,6 +423,10 @@ const MAPS = {
     ],
   },
   lakes: {
+    fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },
+    cliffTex: 'v4', cliffV5: true, shoreV6: true, v6Art: true, vegV7: true, vegArt: true,
+    groundV8: true, groundV8Art: true, rockV9: true, resV10: true, smoothGrass: true,
+    raisedGuardrails: true, grassRim: true,
     name: 'Lakeside',
     img: 'maps/lakes.png',
     blurb: 'A big island of lakes for 3 v 3. The north fights the south round the lakes in the middle: four bridges cross them, and narrow land joins the flanks. Every base has ore of its own, with gems behind each and out by the lakes. North of the middle, a plateau ringed by cliffs looks down over a big ore field: one ramp up its back.',

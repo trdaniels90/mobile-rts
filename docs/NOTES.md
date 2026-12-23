@@ -6611,6 +6611,15 @@ existing TPACK_CLIFF_V4 colour band on the V5 heights for both resolutions and u
 stock bakers alone omit those texture steps. Check `node tools/sim/terrain-bakes.js <repo> copperbay` and
 inspect the ramps and shore in Explore Map after any rebake.
 
+## Copper Bluffs terrain on Three Crossings, Crossroads Village and Lakeside
+
+These maps use Twin Lakes’ terrain and resource artwork. `bridgeEnds: false` keeps the stone
+approach off timber decks. The village generator mirrors the road tracks, keeps its own
+lamps and paves only the square. Lakeside’s `grassRim` samples the new grass on the mesa,
+follows the original cliff cells around the ramp and leaves grass between crags.
+Its `raisedGuardrails` draws asphalt and rails at each diagonal deck’s width and ramp height,
+with the near rail in front of vehicles.
+
 ## Guardrail bridges on Twin Lakes, Rivergate City and Berlin (contributor's change by JGFortanelli, branch `friend/maps-bluffs-reskin`, looks only, released in 2026.12.22)
 
 A stand-in until the owner's own bridge art goes in; it replaced an earlier steel-truss Blender render (`bridge-steel`, removed).

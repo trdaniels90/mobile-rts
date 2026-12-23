@@ -1173,7 +1173,11 @@ const TERRAIN_TUNE_SET = (() => {
 const TERRAIN_TUNE_OFF = { on: false, canopyW: 1, sizeGroups: false, grassGain: 1.3, grassVar: 0, moodShade: true, cliffLift: 1, cliffWarm: 0, cliffFoot: false, cliffShadowK: 1,
   cliffRocks: false, shoreRocks: false, trackHalf: 10.5, ruts: false, offTrack: 1, bank0: 0.16, bankPatchy: false, oreScale: 1, oreDouble: false,
   cliffSolid: false, cliffFacets: false, cliffRim: false, rimRocks: false, roadPale: false, shoreGravel: false, grassDetail: 0 };
-const TERRAIN_TUNE = new Proxy({}, { get: (_, k) => (typeof G !== 'undefined' && G && tpackMap(G.mapId) ? TERRAIN_TUNE_SET : TERRAIN_TUNE_OFF)[k] });
+// Lakeside's irregular cliff cells outline the ramp. A solid radial wall would cover
+// open cells and leave some blocked ones looking walkable. Keep the original footprint.
+const TERRAIN_TUNE_RIM = { ...TERRAIN_TUNE_SET, cliffSolid: false };
+const packTune = (id) => MAPS[validMap(id)].grassRim ? TERRAIN_TUNE_RIM : TERRAIN_TUNE_SET;
+const TERRAIN_TUNE = new Proxy({}, { get: (_, k) => (typeof G !== 'undefined' && G && tpackMap(G.mapId) ? packTune(G.mapId) : TERRAIN_TUNE_OFF)[k] });
 // (pack: the terrain pack's ground painting, the standard since 2026-11-29: rocky banks, narrow tracks; tune: TERRAIN_TUNE's
 // ground values, in the ground's key, so baked pictures match only the tune they were made with)
 // (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
@@ -1184,11 +1188,12 @@ const tpackMap = (id) => !!MAPS[validMap(id)].cliffTex;
 // The hills' shading strength: the terrain pack's maps 1.3 (its branch's value), every other map look.js HILL_SHADE (2.2)
 const TPACK_HILL_SHADE = (() => { const m = typeof location !== 'undefined' && (location.search || '').match(/[?&]hillshade=([0-9.]+)/); return m ? +m[1] : 1.3; })();
 const hillShadeFor = (id) => (tpackMap(id) ? TPACK_HILL_SHADE : typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
-const mapExtra = (id, key, crag) => { if (!tpackMap(id)) return null; const m = MAPS[validMap(id)], T = TERRAIN_TUNE_SET, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
+const mapExtra = (id, key, crag) => { if (!tpackMap(id)) return null; const m = MAPS[validMap(id)], T = packTune(id), v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
   // V6's bridge ends (the worn apron, the stone abutments, the supplied decal) suit Copper Bluffs' narrow bridge. A map with concrete
   // bridges (MAPS `bridge: 'concrete'`, wide decks with their own approach slabs: Twin Lakes) leaves them out, so its ground stays as it is.
+  // On Lakeside leave grass below the raised rim, so gaps between crags show the plateau.
   const stoneEnds = m.bridge !== 'concrete' && m.bridgeEnds !== false;
-  return { ...(key ? {} : { hs: TPACK_HILL_SHADE }), pads: m.pads || m.streets || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(!stoneEnds ? {} : typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (stoneEnds && typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(!crag && typeof tpackV11P3 === 'function' && tpackV11P3(id) ? { v11p3: 1 } : {}), ...(!crag && typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(id) ? { v11bridge: 1 } : {}), ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1, ...(tpackV8P3(id) ? { v8p3: 1 } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+  return { ...(key ? {} : { hs: TPACK_HILL_SHADE }), pads: m.pads || m.streets || null, smooth: !!m.smoothGrass, pack: true, ...(v5 && !m.grassRim ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(!stoneEnds ? {} : typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (stoneEnds && typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(!crag && typeof tpackV11P3 === 'function' && tpackV11P3(id) ? { v11p3: 1 } : {}), ...(!crag && typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(id) ? { v11bridge: 1 } : {}), ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1, ...(tpackV8P3(id) ? { v8p3: 1 } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
 // V7 low growth, painted into the ground in world pixels (seen from the camera, a round thing on the ground is a 2:1
 // ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
 // turned by the view, near enough up the screen); each piece's look from its own draw q, so every tile paints it the same.
@@ -3600,6 +3605,66 @@ function emergePos(u) {
   const e = ek * (2 - ek);
   return [u.outX + (u.x - u.outX) * e, u.outY + (u.y - u.outY) * e];
 }
+// Raised road bridges: paint the wearing course in deck coordinates. The deck slices
+// follow the ramps; the dusty apron beyond each abutment lies flat on the bank.
+function asphaltDeck(g, L, bw, seed) {
+  const r = rng(seed), half = bw / 2;
+  g.fillStyle = '#555455'; g.fillRect(0, -half, L, bw);
+  for (const side of [-1, 1]) {
+    for (const v of [0.28, 0.65]) {
+      const y = side * half * v, tyre = g.createLinearGradient(0, y - 6, 0, y + 6);
+      tyre.addColorStop(0, '#27252800'); tyre.addColorStop(0.5, '#27252855'); tyre.addColorStop(1, '#27252800');
+      g.fillStyle = tyre; g.fillRect(0, y - 6, L, 12);
+    }
+    g.fillStyle = '#e1d8b55c'; g.fillRect(14, side * (half - 10), L - 28, 1);
+    g.fillStyle = '#15192488'; g.fillRect(13, side * (half - 4) - 3, L - 26, 6);
+  }
+  for (let x = 14; x < L - 14; x++) if ((x - 14) % 18 < 16) {
+    g.fillStyle = r() < 0.18 ? '#ba925599' : '#e4bc6bbf';
+    g.fillRect(x, -1.2, 1.15, 2.1 + r() * 0.55);
+  }
+  for (let i = 0; i < L * bw / 3; i++) {
+    g.fillStyle = r() < 0.5 ? '#1918182d' : '#dbccac29';
+    g.fillRect(r() * L, r() * bw - half, 0.5 + r() ** 6 * 6, 0.5 + r());
+  }
+  for (const end of [0, L]) {
+    g.save(); g.translate(end, 0); if (end) g.scale(-1, 1);
+    const dust = g.createLinearGradient(0, 0, 40, 0);
+    dust.addColorStop(0, '#c6ad81'); dust.addColorStop(1, '#b59c7000');
+    g.fillStyle = dust; g.fillRect(0, -half, 40, bw);
+    g.restore();
+  }
+}
+
+function bridgeApron(bw, seed) {
+  const r = rng(seed), c = mkCanvas(36, Math.ceil(bw + 12)), g = c.getContext('2d');
+  for (let y = 0; y < c.height; y++) {
+    const edge = Math.min(y, c.height - y - 1), reach = 30 + 3 * Math.sin(y * 0.23) + 3 * r();
+    for (let x = 0; x < reach; x++) {
+      g.globalAlpha = Math.min(1, edge / 3, (reach - x) / 21);
+      g.fillStyle = r() < 0.8 ? '#c6ad81' : r() < 0.5 ? '#ab9063' : '#dfc79a';
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  return c;
+}
+
+// Project the actual deck edges, including the vertical lift on the sloped sections.
+// The sign of the cross-deck depth determines which rail occludes vehicles.
+function raisedRail(B, near, K) {
+  const side = viewDepth(-B.uy, B.ux) < 0 ? -1 : 1;
+  const [dx, dy] = toView(B.ux, B.uy), [vx, vy] = toView(-B.uy * side, B.ux * side);
+  const edge = (near ? 1 : -1) * B.bw / 2;
+  const ox = Math.floor(Math.min(0, dx * B.L) + vx * edge) - 6;
+  const oy = Math.floor(Math.min(0, dy * B.L) + vy * edge - B.top) - 14;
+  const img = mkCanvas(Math.ceil(Math.abs(dx * B.L) + 12) * K, Math.ceil(Math.abs(dy * B.L) + B.top + 26) * K);
+  img._k = K;
+  bridgeGuard(img.getContext('2d'), (t, v) => [
+    (dx * t + vx * v - ox) * K, (dy * t + vy * v - deckAt(B, t) - oy) * K
+  ], near, B.L, B.bw / 2, K, BRIDGE_SLICE);
+  return { img, ox, oy };
+}
+
 // The raised bridges (see bridgeGround): each bridge's geometry and deck picture, worked out once per battle (bridgeOf).
 const bridgeInfo = new WeakMap();
 function bridgeOf(b) {
@@ -3616,7 +3681,14 @@ function bridgeOf(b) {
   if (typeof document !== 'undefined') {
     const K = 2, c = mkCanvas(Math.ceil(L * K), Math.ceil((bw + 4) * K)), g = c.getContext('2d');
     g.scale(K, K); g.translate(0, bw / 2 + 2);
-    if (concrete) concreteDeck(g, L, bw, groundSeed(G), snow); else timberDeck(g, L, bw);
+    if (m.raisedGuardrails) {
+      const seed = groundSeed(G) ^ Math.round(b.a.x * 13 + b.a.y * 29);
+      asphaltDeck(g, L, bw, seed);
+      B.apron = bridgeApron(bw, seed);
+      B.far = raisedRail(B, false, K);
+      B.near = raisedRail(B, true, K);
+    } else if (concrete) concreteDeck(g, L, bw, groundSeed(G), snow);
+    else timberDeck(g, L, bw);
     B.pic = c; B.K = K;
   }
   bridgeInfo.set(b, B);
@@ -3647,7 +3719,7 @@ function deckLift(x, y) {
 // each lifted to its height. In the ground plane (like a destroyed span's ruin), so both renderers draw it; called by ui.js draw
 // after the ground and the ships under bridges, before everything else.
 const BRIDGE_SLICE = 4;
-function drawBridges(g, x0, y0, x1, y1) {
+function drawBridges(g, x0, y0, x1, y1, foreground = false) {
   if (!G || !G.bridges || !G.bridges.length || v11BridgeOwns()) return;
   const LV = fromView(0, -1), up = g.upright;
   g.upright = false;
@@ -3658,6 +3730,10 @@ function drawBridges(g, x0, y0, x1, y1) {
     for (const b of G.bridges) {
       const B = bridgeOf(b);
       if (!B.pic || B.x1 < x0 || B.x0 > x1 || B.y1 < y0 || B.y0 > y1) continue;
+      if (foreground) {
+        if (B.near) { g.upright = true; blit(g, B.near, b.a.x, b.a.y, false); g.upright = false; }
+        continue;
+      }
       if (typeof GLR === 'object' && GLR.keep) GLR.keep(g, B, spans + ':' + (B.pic._kid || (B.pic._kid = ++bridgeKid)), () => oneBridge(b, B)); else oneBridge(b, B);
     }
   } finally { g.upright = up; }
@@ -3695,6 +3771,14 @@ function drawBridges(g, x0, y0, x1, y1) {
         if (h0 + h1 < 0.5 || !standing((t + t1) / 2)) continue;
         for (const [v, col] of [[-hw - 1, edge[1]], [hw + 1, edge[0]]]) quad([at(t, v, h0), at(t1 + 0.4, v, h1), at(t1 + 0.4, v, Math.max(0, h1 - BRIDGE_EDGE)), at(t, v, Math.max(0, h0 - BRIDGE_EDGE))], col);
       }
+      if (B.apron) {
+        for (const end of [b.a, b.b]) {
+          const m = g.getTransform();
+          g.translate(end.x, end.y); g.rotate(B.ang + (end === b.a ? Math.PI : 0));
+          g.drawImage(B.apron, -1, -B.apron.height / 2);
+          g.setTransform(m);
+        }
+      }
       // The top, in slices each overlapping the next by 2 px, the higher drawn last (on a ramp, no gap shows between two heights).
       const sl = [];
       for (let t = 0; t < B.L; t += BRIDGE_SLICE) { const w = Math.min(BRIDGE_SLICE, B.L - t); if (standing(t + w / 2)) sl.push([t, w, deckAt(B, t + w / 2)]); }
@@ -3705,6 +3789,7 @@ function drawBridges(g, x0, y0, x1, y1) {
         g.drawImage(B.pic, a0 * B.K, 0, (a1 - a0) * B.K, B.pic.height, a0, -hw - 2, a1 - a0, B.bw + 4);
         g.setTransform(m);
       }
+      if (B.far) { g.upright = true; blit(g, B.far, b.a.x, b.a.y, false); g.upright = false; }
     }
   }
 }

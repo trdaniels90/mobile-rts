@@ -1443,6 +1443,8 @@ function draw() {
     const glDepth = glList ? (d) => GLR.listDepth(d) : () => {};
     if (occs) while (oi < occs.length) reHill(occs[oi++]);
     glDepth(null);
+    // Raised guardrails: the far beam was drawn with the deck, the near beam covers its traffic.
+    if (MAPS[validMap(G.mapId)].raisedGuardrails) drawBridges(v, ox - 60, oy - 60, ox + bw + 60, oy + bh + 60, true);
     if (!DIAG.flags.nofx) lookSmoke(v);   // bigger smoke and fires over the units (look.js test)
     if (!DIAG.flags.nofx) lookFxOver(v);   // lookfx.js: steam, fireballs and debris over the units
     lap('misc');

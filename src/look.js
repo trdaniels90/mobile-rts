@@ -674,6 +674,17 @@ function cliffHeight(cells, v5) {
     return topOf(c === undefined ? Math.floor(y / CELL) * MAP + Math.floor(x / CELL) : c) * big * s * s * (3 - 2 * s) + (hash3(x >> 2, y >> 2, 21) - 0.5) * 1.5;
   };
 }
+// Both live and baked crag pictures need the terrain pack's grass on Lakeside.
+// Sample the level ground without scree or hill lighting (cliffPic lights the top).
+// Shadow-only passes use the geometry alone and need no terrain artwork.
+function cliffPictureLook() {
+  const L = cliffLookFor();
+  if (MAPS[validMap(G.mapId)].grassRim && !L.rimGrass) {
+    L.gp = groundPixels(G.terr, groundSeed(G), G.road, null, G.ford, mapTheme(G.mapId), null, null, mapExtra(G.mapId));
+    L.rimGrass = true;
+  }
+  return L;
+}
 // The rock's columns over cell c: [x, y, height, slope x, slope y, foot, xi, yi] per world pixel, and the highest.
 // K (HD crags): K x K columns per world pixel, each at its own middle (x, y: world, fractional; xi, yi: the fine grid).
 function cliffPts(L, c, K = 1) {
@@ -1061,7 +1072,7 @@ function cliffItems(list, x0, y0, x1, y1, shows) {
   lookFogGround(lookView, x0, y0, x1, y1);   // fog lying on the ground, under the units
   poolItems(list, x0, y0, x1, y1, shows);   // lamp posts (light pools), with their shadows
   if (!LOOK.cliffs || !G.cliff) return;
-  const L = cliffLookFor(), now = performance.now(), until = now + CLIFF_MS;
+  const L = cliffPictureLook(), now = performance.now(), until = now + CLIFF_MS;
   cliffBakeStart(L);
   const baked = !!(L.bake && L.bake.ready), noSh = cliffShadowsBaked();
   if (L.bake && !baked && !L.bake.failed) return;   // (the sheets are coming: behind the deploying card, so none are made meanwhile)
