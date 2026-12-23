@@ -1359,7 +1359,7 @@ function lookGround(g, x0, y0, x1, y1, shows) {
     if (x < x0 - 10 || x > x1 + 10 || y < y0 - 10 || y > y1 + 10) continue;
     bands[Math.min(B - 1, Math.max(0, Math.floor((1 - (G.t - tr[4]) / TRACK_LIFE) * B)))].push(tr);
   }
-  const kept = typeof GLR === 'object' && GLR && GLR.opt.trk && GLR.recOn(g);   // (WebGL: kept from frame to frame, tracksKept)
+  const kept = typeof GLR === 'object' && GLR && GLR.opt && GLR.opt.trk && GLR.recOn(g);   // (WebGL: kept from frame to frame, tracksKept)
   if (kept) tracksKept(g, T, x0, y0, x1, y1, snow, B);
   g.save(); g.lineWidth = 2.2; g.lineCap = 'butt';
   for (let b = 0; b < B && !kept; b++) {

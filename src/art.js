@@ -3784,13 +3784,35 @@ function deckLift(x, y) {
   }
   return best;
 }
+// The two ends of a sloping far edge sort at different depths. Only objects
+// between those depths need a side test. Keep each side in painter's order,
+// with the whole road and far rail between them (no seams across the ramps).
+function insertBridgeDeck(ground, deck, posOf) {
+  const { b, B } = deck, cross = viewDepth(-B.uy, B.ux), side = cross < 0 ? -1 : 1;
+  const offset = Math.abs(cross) * B.bw / 2;
+  const a = viewDepth(b.a.x, b.a.y) - offset, z = viewDepth(b.b.x, b.b.y) - offset;
+  const lo = Math.min(a, z), hi = Math.max(a, z);
+  let i = 0;
+  while (i < ground.length && ground[i]._key < lo) i++;
+  const front = [];
+  let write = i;
+  for (; i < ground.length && ground[i]._key <= hi; i++) {
+    const e = ground[i], p = posOf(e);
+    const across = ((p.y - b.a.y) * B.ux - (p.x - b.a.x) * B.uy) * side;
+    if (across < -B.bw / 2) ground[write++] = e;
+    else front.push(e);
+  }
+  deck._key = lo;
+  ground.splice(write, front.length, deck, ...front);
+}
+
 // Every bridge in view (x0..x1, y0..y1 world px), raised: its piers or piles first, then the deck's edge, then its top in slices
 // each lifted to its height. In the ground plane (like a destroyed span's ruin), so both renderers draw it; called by ui.js draw
-// after the ground and the ships under bridges, before everything else.
+// after ships pass underneath. Raised guardrails defer the road and far rail to the sorted list.
 const BRIDGE_SLICE = 4;
 function drawBridges(g, x0, y0, x1, y1, ground) {
   if (!G || !G.bridges || !G.bridges.length || v11BridgeOwns()) return;
-  const LV = fromView(0, -1), up = g.upright;
+  const LV = fromView(0, -1), up = g.upright, decks = [];
   g.upright = false;
   const quad = (pts, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); g.fill(); };
   try {
@@ -3799,15 +3821,24 @@ function drawBridges(g, x0, y0, x1, y1, ground) {
     for (const b of G.bridges) {
       const B = bridgeOf(b);
       if (!B.pic || B.x1 < x0 || B.x0 > x1 || B.y1 < y0 || B.y0 > y1) continue;
-      if (B.near) for (const strip of B.near) ground.push(strip);
-      if (typeof GLR === 'object' && GLR.keep) GLR.keep(g, B, spans + ':' + (B.pic._kid || (B.pic._kid = ++bridgeKid)), () => oneBridge(b, B)); else oneBridge(b, B);
+      const key = spans + ':' + (B.pic._kid || (B.pic._kid = ++bridgeKid));
+      const paint = (owner, topOnly) => {
+        if (typeof GLR === 'object' && GLR.keep) GLR.keep(g, owner, key, () => oneBridge(b, B, topOnly));
+        else oneBridge(b, B, topOnly);
+      };
+      paint(B, false);
+      if (B.near) {
+        for (const strip of B.near) ground.push(strip);
+        decks.push({ kind: 'bdeck', b, B, draw: () => paint(B.far, true) });
+      }
     }
   } finally { g.upright = up; }
-  function oneBridge(b, B) {
-    {
-      const at = (t, v, h) => [b.a.x + B.ux * t - B.uy * v + LV[0] * h, b.a.y + B.uy * t + B.ux * v + LV[1] * h];
-      const standing = (t) => { const p = at(t, 0, 0), c = cellOfPos(Math.max(0, Math.min(WORLD - 1, p[0])), Math.max(0, Math.min(WORLD - 1, p[1]))); return terrView(c) !== 4; };   // (not over a span that is down; R3: as the player knows it)
-      const hw = B.bw / 2;
+  return decks;
+  function oneBridge(b, B, topOnly) {
+    const at = (t, v, h) => [b.a.x + B.ux * t - B.uy * v + LV[0] * h, b.a.y + B.uy * t + B.ux * v + LV[1] * h];
+    const standing = (t) => { const p = at(t, 0, 0), c = cellOfPos(Math.max(0, Math.min(WORLD - 1, p[0])), Math.max(0, Math.min(WORLD - 1, p[1]))); return terrView(c) !== 4; };   // (not over a span that is down; R3: as the player knows it)
+    const hw = B.bw / 2;
+    if (!topOnly) {
       // Piers (concrete: a slab across the deck, two faces) or bents of piles (timber), from the water up to the deck's underside, where
       // world.js bridgePiers puts them (ships sail between them, not through).
       for (const t0 of bridgePiers(b)) {
@@ -3845,6 +3876,8 @@ function drawBridges(g, x0, y0, x1, y1, ground) {
           g.setTransform(m);
         }
       }
+    }
+    if (topOnly || !B.far) {
       // The top, in slices each overlapping the next by 2 px, the higher drawn last (on a ramp, no gap shows between two heights).
       const sl = [];
       for (let t = 0; t < B.L; t += BRIDGE_SLICE) { const w = Math.min(BRIDGE_SLICE, B.L - t); if (standing(t + w / 2)) sl.push([t, w, deckAt(B, t + w / 2)]); }
