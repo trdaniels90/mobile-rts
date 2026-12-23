@@ -146,6 +146,23 @@ def main():
             e = a + 0.15 if i % 2 else b + 0.85
             lamps += [[e, t + 0.5], [t + 0.5, e]]
     lamps += [[sq0 + 0.4, sq0 + 0.4], [sq1 + 0.6, sq0 + 0.4], [sq0 + 0.4, sq1 + 0.6], [sq1 + 0.6, sq1 + 0.6]]
+    # The terrain pack draws continuous ruts along tracks. Mirror the centre lines
+    # of the country roads in cell centres, leaving all terrain codes untouched.
+    tracks = []
+    for pts, _ in ROADS:
+        for fx in (False, True):
+            for fy in (False, True):
+                tracks.append([[(m(x) if fx else x) + 0.5, (m(y) if fy else y) + 0.5] for x, y in pts])
+    # Ring and side lanes cross the whole village. Main streets stop at the paved square.
+    edge = lanes[0][0] + 1
+    for a, b in lanes:
+        mid = (a + b + 1) / 2
+        spans = [(edge, sq0), (sq1 + 1, N - edge)] if mid == N / 2 else [(edge, N - edge)]
+        for lo, hi in spans:
+            tracks += [[[lo, mid], [hi, mid]], [[mid, lo], [mid, hi]]]
+    print('    roads: ' + str([[[round(x, 1), round(y, 1)] for x, y in t] for t in tracks]).replace(' ', '') + ',')
+    print('    roadLamps: false,')
+    print('    streets: ' + str([[sq0, sq0, sq1 + 1 - sq0, sq1 + 1 - sq0]]).replace(' ', '') + ',')
     print('    square: ' + str([sq0, sq0, sq1, sq1]).replace(' ', '') + ',')
     print('    lamps: ' + str([[round(x, 2), round(y, 2)] for x, y in lamps]).replace(' ', '') + ',')
     print('    spawns: ' + str(spawns).replace(' ', '') + ',')
