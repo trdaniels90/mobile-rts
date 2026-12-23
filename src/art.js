@@ -1193,8 +1193,8 @@ const mapExtra = (id, key, crag) => { if (!tpackMap(id)) return null; const m = 
   // bridges (MAPS `bridge: 'concrete'`, wide decks with their own approach slabs: Twin Lakes) leaves them out, so its ground stays as it is.
   // On Lakeside leave grass below the raised rim, so gaps between crags show the plateau.
   const stoneEnds = m.bridge !== 'concrete' && m.bridgeEnds !== false;
-  // Only Lakeside's crag sheets need the grass cap in their key.
-  const surface = crag && m.grassRim ? { grassRim: 2 } : {};
+  // Keep the grass cap and the market square in the keys for their own sheets.
+  const surface = crag && m.grassRim ? { grassRim: 2 } : !crag && m.packedSquare ? { packedSquare: m.square } : {};
   return { ...(key ? surface : { hs: TPACK_HILL_SHADE }), pads: m.pads || m.streets || null, smooth: !!m.smoothGrass, pack: true, ...(v5 && !m.grassRim ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(!stoneEnds ? {} : typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (stoneEnds && typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(!crag && typeof tpackV11P3 === 'function' && tpackV11P3(id) ? { v11p3: 1 } : {}), ...(!crag && typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(id) ? { v11bridge: 1 } : {}), ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1, ...(tpackV8P3(id) ? { v8p3: 1 } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
 // V7 low growth, painted into the ground in world pixels (seen from the camera, a round thing on the ground is a 2:1
 // ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
@@ -2943,6 +2943,27 @@ const GROUND_ROOMY = typeof navigator !== 'undefined' && (navigator.deviceMemory
 // A tile that comes in on screen fades in over its stand-in for this long (ms), rather than popping in.
 const GROUND_FADE = 250;
 
+// The market is a single patch of trodden earth. Sample the street palette and
+// hill lighting over a solid dirt mask, without the pack's off-track grass or
+// repeated wheel ruts. The baker and live tiles use the same world coordinates.
+function paintPackedSquare(g, x0, y0, w, h, K = 1) {
+  const m = MAPS[validMap(G.mapId)];
+  if (!m.packedSquare) return;
+  const [a, b, c, d] = m.square, left = a * CELL, top = b * CELL;
+  const right = (c + 1) * CELL, bottom = (d + 1) * CELL;
+  const x = Math.max(left, x0), y = Math.max(top, y0);
+  const W = Math.min(right, x0 + w) - x, H = Math.min(bottom, y0 + h) - y;
+  if (W <= 0 || H <= 0) return;
+  // Soften the steep hill's shade on the open square so the dirt meets the lanes.
+  const earth = groundPixels(new Uint8Array(NCELLS).fill(1), groundSeed(G), null, null, null,
+    mapTheme(G.mapId), G.hgt, null, { smooth: true, hs: 0.25 });
+  // Write only the footprint. The dusty fringe and the vegetation exclusions
+  // from the streets pass stay in place. putImageData uses device pixels.
+  const pixels = g.createImageData(W * K, H * K);
+  earth.pixels(pixels.data, x, y, W, H, K);
+  g.putImageData(pixels, (x - x0) * K, (y - y0) * K);
+}
+
 // The voxel models kept for making pictures (models.js modelCache) are capped (2026-12-16). Every structure, house, damage
 // stage and collapse step had its model (often 1-2 MB with its surface, voxel.js surfaceOf) kept for the whole session,
 // also across battles: on an emulated iPhone, Berlin 3 v 3 with all three factions, the cache was 104 MB at 8 minutes and
@@ -3100,7 +3121,18 @@ function makeGround(painter, legacy, baked) {
   const finishing = new Map();
   function finishSome(k, until) {
     const f = finishing.get(k), list = index[k];
-    if (!f.dr) { f.dr = 1; if (typeof lookDress === 'function') { const [x0, y0] = at(k), tg = f.t.g.getContext('2d'); tg.save(); tg.scale(K, K); if (K > 1 && !(f.baked && baked.shadows) && typeof cliffShadowPaint === 'function') cliffShadowPaint(tg, x0, y0, T, T); if (!(f.baked && baked.patched)) lookPatchTile(tg, x0, y0); if (!(f.baked && baked.dressed)) lookDress(tg, x0, y0); tg.restore(); } }   // (look.js: the soft patches and ground dressing, once a tile; a baked sheet may have them in)
+    if (!f.dr) {
+      f.dr = 1;
+      if (typeof lookDress === 'function') {
+        const [x0, y0] = at(k), tg = f.t.g.getContext('2d');
+        tg.save(); tg.scale(K, K);
+        if (!f.baked && !legacy) paintPackedSquare(tg, x0, y0, T, T, K);
+        if (K > 1 && !(f.baked && baked.shadows) && typeof cliffShadowPaint === 'function') cliffShadowPaint(tg, x0, y0, T, T);
+        if (!(f.baked && baked.patched)) lookPatchTile(tg, x0, y0);
+        if (!(f.baked && baked.dressed)) lookDress(tg, x0, y0);
+        tg.restore();
+      }
+    }
     while (f.i < list.length) {
       const a = performance.now(), m = G.marks[list[f.i++]];
       drawOn(f.t, k, m);

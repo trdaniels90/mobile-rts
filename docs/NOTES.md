@@ -6615,7 +6615,7 @@ inspect the ramps and shore in Explore Map after any rebake.
 
 These maps use Twin Lakes’ terrain and resource artwork. `bridgeEnds: false` keeps the stone
 approach off timber decks. The village generator mirrors the road tracks, keeps its own
-lamps and paves only the square.
+lamps and fills the existing market footprint with packed earth (`packedSquare`).
 Lakeside’s `grassRim` samples pasture without shoreline earth and follows the original
 cliff cells around the ramp. Its `raisedGuardrails` decks follow each ramp’s slope.
 Short near-rail strips sort with vehicles, trees and crags at the edge of the deck.
