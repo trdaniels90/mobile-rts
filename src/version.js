@@ -4,6 +4,12 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.23', date: '23 December 2026', title: 'Lighter large battles', groups: [
+    ['Changed', [
+      'Large battles take less work to run, on phones, computers and the game server. The battles themselves play out exactly as before.',
+      'Several battles in a row use less memory, most of all on maps with village houses such as Rivergate City.',
+    ]],
+  ] },
   { v: '2026.12.22', date: '22 December 2026', title: 'Fog of war and a new PC interface', groups: [
     ['New', [
       'Fog of war: ground you have explored dims when none of your units or structures can see it. Enemy units there vanish, and enemy structures, walls and ore stay as you last saw them (LAST SEEN) until you look again. Allies share their sight, and reconnaissance powers light up the ground while they last.',
