@@ -1177,7 +1177,7 @@ const TERRAIN_TUNE_OFF = { on: false, canopyW: 1, sizeGroups: false, grassGain: 
 // open cells and leave some blocked ones looking walkable. Keep the original footprint.
 const TERRAIN_TUNE_RIM = { ...TERRAIN_TUNE_SET, cliffSolid: false };
 const packTune = (id) => MAPS[validMap(id)].grassRim ? TERRAIN_TUNE_RIM : TERRAIN_TUNE_SET;
-const TERRAIN_TUNE = new Proxy({}, { get: (_, k) => (typeof G !== 'undefined' && G && tpackMap(G.mapId) ? packTune(G.mapId) : TERRAIN_TUNE_OFF)[k] });
+const TERRAIN_TUNE = new Proxy({}, { get: (_, k) => (typeof G !== 'undefined' && G && !G.menuPreview && tpackMap(G.mapId) ? packTune(G.mapId) : TERRAIN_TUNE_OFF)[k] });
 // (pack: the terrain pack's ground painting, the standard since 2026-11-29: rocky banks, narrow tracks; tune: TERRAIN_TUNE's
 // ground values, in the ground's key, so baked pictures match only the tune they were made with)
 // (V5 Phase 2: the scree tile itself rides along (the ground workers have no other way to it); groundKey uses mapExtra(id, true),
@@ -3409,6 +3409,9 @@ function makeGround(painter, legacy, baked) {
 }
 // The two layers marks are drawn on (G.tctx, G.dctx), and a new battle's ground.
 const GROUND_LAYER = { layer: 't' }, DECAL_LAYER = { layer: 'd' };
+// The hidden start-menu world uses the default map. Avoid warming its terrain pack
+// and vegetation caches before the player has even picked a battlefield.
+let buildingMenuGround = false;
 function newGround(g, legacy) {
   // (phones and tablets: a battle of more than two sides with the ordinary sprites, SpriteSheets.setHd)
   SpriteSheets.setHd(!(typeof GROUND_ROOMY !== 'undefined' && !GROUND_ROOMY && g.teams.length > 2));
@@ -3421,22 +3424,24 @@ function newGround(g, legacy) {
   const hm = GK > 1 && GroundSheetsHD.ok() ? GroundSheetsHD.manifest : null, hb = hm && hm.maps && hm.maps[id];
   const bakedHD = hb && hb.key === groundKey(g) && hm.k === GK ? { dir: 'grounds-hd/' + id + '/', q: '?k=' + hb.key + '.' + hm.code, patched: !!hm.patched, dressed: !!hb.dressed, shadows: !!hm.shadows, etc: !!hb.etc, k: hm.k } : null;
   const baked = baked0 || bakedHD;
-  const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
+  if (buildingMenuGround && id === 'bridge') g.menuPreview = true;
+  const preview = g.menuPreview;
+  const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), preview ? null : mapExtra(g.mapId));
   // (V5: its scree tile is in the artwork fetched only for its map: the ground made again once it is in, unless baked)
-  if (typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(g.mapId) && !tpackV6ArtReady()) tpackV6Load().then(() => {
+  if (!preview && typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(g.mapId) && !tpackV6ArtReady()) tpackV6Load().then(() => {
     if (typeof G === 'undefined' || G !== g || !g.ground || g.ground.v6re) return;
     if (!baked) { newGround(g, legacy); g.ground.v6re = true; return; }
     // (baked ground: it was baked with the package; only the stones standing on it (boulders, abutments) made again with it)
     const p2 = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
     g.ground.rocks = p2.rocks(); g.ground.v6re = true;
   });
-  if (!baked && typeof tpackV5P2 === 'function' && tpackV5P2(g.mapId) && !tpackV5Ready()) tpackV5Load().then(() => { if (typeof G !== 'undefined' && G === g && g.ground && !g.ground.v5re) { newGround(g, legacy); g.ground.v5re = true; } });
+  if (!preview && !baked && typeof tpackV5P2 === 'function' && tpackV5P2(g.mapId) && !tpackV5Ready()) tpackV5Load().then(() => { if (typeof G !== 'undefined' && G === g && g.ground && !g.ground.v5re) { newGround(g, legacy); g.ground.v5re = true; } });
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;
   // The trees, drawn live over the ground (treesInView, drawTree); an old save's ground pictures have them painted in.
   g.ground.trees = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) ? [] : painter.trees();
   g.ground.rocks = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) || !painter.rocks ? [] : painter.rocks();
-  if (typeof tpackV10Prebuild === 'function') tpackV10Prebuild(g);   // (V11: the resource tiles made while the Loading card shows)
+  if (!preview && typeof tpackV10Prebuild === 'function') tpackV10Prebuild(g);   // (V11: the resource tiles made while the Loading card shows)
   if (typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(g.mapId) && !(typeof HEADLESS !== 'undefined' && HEADLESS)) tpackV11BridgeLoad(g);   // (V11 Phase 4A: the bridge's modules, while the Loading card shows)
   g.ground.low = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) || !painter.low ? [] : painter.low() || [];   // (V7 Phase 2: the undergrowth, lowVegDraw)
   if (typeof lowVegReset === 'function') lowVegReset();

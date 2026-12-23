@@ -11,6 +11,10 @@
 
 const MAPS = {
   bridge: {
+    fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },
+    cliffTex: 'v4', cliffV5: true, shoreV6: true, v6Art: true, vegV7: true, vegArt: true,
+    groundV8: true, groundV8Art: true, rockV9: true, resV10: true, smoothGrass: true,
+    bridgeEnds: false,
     name: 'A Bridge Too Far',
     img: 'maps/bridge.png',   // from tools/make-map-previews.js
     blurb: 'An island split by two long lakes. Fight over the central road, the timber bridges or round the lake ends.',

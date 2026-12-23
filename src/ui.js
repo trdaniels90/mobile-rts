@@ -5538,7 +5538,8 @@ function draw() {
   }
 
   layout();
-  startGame();
+  buildingMenuGround = true;
+  try { startGame(); } finally { buildingMenuGround = false; }
   showMenu('start');
   requestAnimationFrame(loop);
 
