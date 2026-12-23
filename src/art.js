@@ -1193,7 +1193,9 @@ const mapExtra = (id, key, crag) => { if (!tpackMap(id)) return null; const m = 
   // bridges (MAPS `bridge: 'concrete'`, wide decks with their own approach slabs: Twin Lakes) leaves them out, so its ground stays as it is.
   // On Lakeside leave grass below the raised rim, so gaps between crags show the plateau.
   const stoneEnds = m.bridge !== 'concrete' && m.bridgeEnds !== false;
-  return { ...(key ? {} : { hs: TPACK_HILL_SHADE }), pads: m.pads || m.streets || null, smooth: !!m.smoothGrass, pack: true, ...(v5 && !m.grassRim ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(!stoneEnds ? {} : typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (stoneEnds && typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(!crag && typeof tpackV11P3 === 'function' && tpackV11P3(id) ? { v11p3: 1 } : {}), ...(!crag && typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(id) ? { v11bridge: 1 } : {}), ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1, ...(tpackV8P3(id) ? { v8p3: 1 } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+  // Only Lakeside's crag sheets need the grass cap in their key.
+  const surface = crag && m.grassRim ? { grassRim: 2 } : {};
+  return { ...(key ? surface : { hs: TPACK_HILL_SHADE }), pads: m.pads || m.streets || null, smooth: !!m.smoothGrass, pack: true, ...(v5 && !m.grassRim ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(!stoneEnds ? {} : typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (stoneEnds && typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(!crag && typeof tpackV11P3 === 'function' && tpackV11P3(id) ? { v11p3: 1 } : {}), ...(!crag && typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(id) ? { v11bridge: 1 } : {}), ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1, ...(tpackV8P3(id) ? { v8p3: 1 } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
 // V7 low growth, painted into the ground in world pixels (seen from the camera, a round thing on the ground is a 2:1
 // ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
 // turned by the view, near enough up the screen); each piece's look from its own draw q, so every tile paints it the same.
@@ -3670,6 +3672,36 @@ function raisedRail(B, near, K) {
   return { img, ox, oy };
 }
 
+// Split the projected near rail once, along its longer screen axis. Each strip
+// shares the bridge anchor for drawing, but sorts at its own point on the deck.
+function raisedRailStrips(b, B, K) {
+  const { img, ox, oy } = raisedRail(B, true, K);
+  const [dx, dy] = toView(B.ux, B.uy), vertical = Math.abs(dy) > Math.abs(dx);
+  const side = viewDepth(-B.uy, B.ux) < 0 ? -1 : 1, edge = side * (B.bw / 2 - 1.8);
+  const vx = -B.uy * edge, vy = B.ux * edge, [ex, ey] = toView(vx, vy);
+  const size = vertical ? img.height : img.width, forward = (vertical ? dy : dx) > 0;
+  const strips = [], count = Math.ceil(B.L / (CELL / 2));
+  let start = forward ? 0 : size;
+  for (let i = 1; i <= count; i++) {
+    const t = B.L * i / count;
+    const cut = vertical ? dy * t + ey - deckAt(B, t) - 4 - oy : dx * t + ex - ox;
+    const end = i === count ? (forward ? size : 0) : Math.round(cut * K);
+    const lo = Math.min(start, end), len = Math.abs(end - start);
+    start = end;
+    if (!len) continue;
+    const x = vertical ? 0 : lo, y = vertical ? lo : 0;
+    const c = mkCanvas(vertical ? img.width : len, vertical ? len : img.height);
+    c.getContext('2d').drawImage(img, x, y, c.width, c.height, 0, 0, c.width, c.height);
+    c._k = K;
+    // Include the overlap of a vehicle with its neighbouring strips on a
+    // foreshortened span, without shifting the horizontal rail over the bank.
+    const mid = t - B.L / (2 * count) + (vertical ? Math.sign(dy) * CELL : 0);
+    strips.push({ kind: 'brail', at: b.a, x: b.a.x + B.ux * mid + vx, y: b.a.y + B.uy * mid + vy,
+      sp: { img: c, ox: ox + x / K, oy: oy + y / K } });
+  }
+  return strips;
+}
+
 // The raised bridges (see bridgeGround): each bridge's geometry and deck picture, worked out once per battle (bridgeOf).
 const bridgeInfo = new WeakMap();
 function bridgeOf(b) {
@@ -3691,7 +3723,7 @@ function bridgeOf(b) {
       asphaltDeck(g, L, bw, seed);
       B.apron = bridgeApron(bw, seed);
       B.far = raisedRail(B, false, K);
-      B.near = raisedRail(B, true, K);
+      B.near = raisedRailStrips(b, B, K);
     } else if (concrete) concreteDeck(g, L, bw, groundSeed(G), snow);
     else timberDeck(g, L, bw);
     B.pic = c; B.K = K;
@@ -3724,7 +3756,7 @@ function deckLift(x, y) {
 // each lifted to its height. In the ground plane (like a destroyed span's ruin), so both renderers draw it; called by ui.js draw
 // after the ground and the ships under bridges, before everything else.
 const BRIDGE_SLICE = 4;
-function drawBridges(g, x0, y0, x1, y1, foreground = false) {
+function drawBridges(g, x0, y0, x1, y1, ground) {
   if (!G || !G.bridges || !G.bridges.length || v11BridgeOwns()) return;
   const LV = fromView(0, -1), up = g.upright;
   g.upright = false;
@@ -3735,10 +3767,7 @@ function drawBridges(g, x0, y0, x1, y1, foreground = false) {
     for (const b of G.bridges) {
       const B = bridgeOf(b);
       if (!B.pic || B.x1 < x0 || B.x0 > x1 || B.y1 < y0 || B.y0 > y1) continue;
-      if (foreground) {
-        if (B.near) { g.upright = true; blit(g, B.near, b.a.x, b.a.y, false); g.upright = false; }
-        continue;
-      }
+      if (B.near) for (const strip of B.near) ground.push(strip);
       if (typeof GLR === 'object' && GLR.keep) GLR.keep(g, B, spans + ':' + (B.pic._kid || (B.pic._kid = ++bridgeKid)), () => oneBridge(b, B)); else oneBridge(b, B);
     }
   } finally { g.upright = up; }
@@ -3790,7 +3819,16 @@ function drawBridges(g, x0, y0, x1, y1, foreground = false) {
       sl.sort((p, q) => p[2] - q[2]);
       for (const [t, w, h] of sl) {
         const m = g.getTransform(), a0 = Math.max(0, t - 1), a1 = Math.min(B.L, t + w + 1);
-        g.translate(b.a.x + LV[0] * h, b.a.y + LV[1] * h); g.rotate(B.ang);
+        if (B.apron) {
+          // Map each slice to both endpoint heights. On the lower ramps the
+          // height change between horizontal steps exceeded their overlap.
+          const h0 = deckAt(B, t), slope = (deckAt(B, t + w) - h0) / w;
+          const lift = h0 - slope * t;
+          g.transform(B.ux + LV[0] * slope, B.uy + LV[1] * slope, -B.uy, B.ux,
+            b.a.x + LV[0] * lift, b.a.y + LV[1] * lift);
+        } else {
+          g.translate(b.a.x + LV[0] * h, b.a.y + LV[1] * h); g.rotate(B.ang);
+        }
         g.drawImage(B.pic, a0 * B.K, 0, (a1 - a0) * B.K, B.pic.height, a0, -hw - 2, a1 - a0, B.bw + 4);
         g.setTransform(m);
       }

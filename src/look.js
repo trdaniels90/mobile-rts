@@ -680,7 +680,21 @@ function cliffHeight(cells, v5) {
 function cliffPictureLook() {
   const L = cliffLookFor();
   if (MAPS[validMap(G.mapId)].grassRim && !L.rimGrass) {
-    L.gp = groundPixels(G.terr, groundSeed(G), G.road, null, G.ford, mapTheme(G.mapId), null, null, mapExtra(G.mapId));
+    // The top continues the pasture above the bank. Sampling the real shoreline
+    // here copied the earth and stones at the foot of the crag onto its cap.
+    const grass = groundPixels(new Uint8Array(NCELLS), groundSeed(G), null, null, null,
+      mapTheme(G.mapId), null, null, mapExtra(G.mapId));
+    const mesas = MAPS[validMap(G.mapId)].mesas;
+    L.gp = { pixels(d, x, y, w, h, k) {
+      grass.pixels(d, x, y, w, h, k);
+      // The raised sprites miss the ground's detail light at the rim. Keep the
+      // field's own texture and hue, lifting only the samples around the mesa.
+      if (mesas.some((m) => mesaDist(m, (x + w / 2) / CELL, (y + h / 2) / CELL) < m.r + 1.5)) {
+        for (let i = 0; i < d.length; i += 4) {
+          d[i] *= 1.12; d[i + 1] *= 1.12; d[i + 2] *= 1.12;
+        }
+      }
+    } };
     L.rimGrass = true;
   }
   return L;

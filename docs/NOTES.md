@@ -6615,10 +6615,10 @@ inspect the ramps and shore in Explore Map after any rebake.
 
 These maps use Twin Lakes’ terrain and resource artwork. `bridgeEnds: false` keeps the stone
 approach off timber decks. The village generator mirrors the road tracks, keeps its own
-lamps and paves only the square. Lakeside’s `grassRim` samples the new grass on the mesa,
-follows the original cliff cells around the ramp and leaves grass between crags.
-Its `raisedGuardrails` draws asphalt and rails at each diagonal deck’s width and ramp height,
-with the near rail in front of vehicles.
+lamps and paves only the square.
+Lakeside’s `grassRim` samples pasture without shoreline earth and follows the original
+cliff cells around the ramp. Its `raisedGuardrails` decks follow each ramp’s slope.
+Short near-rail strips sort with vehicles, trees and crags at the edge of the deck.
 A Bridge Too Far paints the terrain from its battle seed. The hidden menu skips its terrain
 pack so choosing another map starts with that map’s own artwork.
 
