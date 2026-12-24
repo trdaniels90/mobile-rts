@@ -674,6 +674,31 @@ function cliffHeight(cells, v5) {
     return topOf(c === undefined ? Math.floor(y / CELL) * MAP + Math.floor(x / CELL) : c) * big * s * s * (3 - 2 * s) + (hash3(x >> 2, y >> 2, 21) - 0.5) * 1.5;
   };
 }
+// Both live and baked crag pictures need the terrain pack's grass on Lakeside.
+// Sample the level ground without scree or hill lighting (cliffPic lights the top).
+// Shadow-only passes use the geometry alone and need no terrain artwork.
+function cliffPictureLook() {
+  const L = cliffLookFor();
+  if (MAPS[validMap(G.mapId)].grassRim && !L.rimGrass) {
+    // The top continues the pasture above the bank. Sampling the real shoreline
+    // here copied the earth and stones at the foot of the crag onto its cap.
+    const grass = groundPixels(new Uint8Array(NCELLS), groundSeed(G), null, null, null,
+      mapTheme(G.mapId), null, null, mapExtra(G.mapId));
+    const mesas = MAPS[validMap(G.mapId)].mesas;
+    L.gp = { pixels(d, x, y, w, h, k) {
+      grass.pixels(d, x, y, w, h, k);
+      // The raised sprites miss the ground's detail light at the rim. Keep the
+      // field's own texture and hue, lifting only the samples around the mesa.
+      if (mesas.some((m) => mesaDist(m, (x + w / 2) / CELL, (y + h / 2) / CELL) < m.r + 1.5)) {
+        for (let i = 0; i < d.length; i += 4) {
+          d[i] *= 1.12; d[i + 1] *= 1.12; d[i + 2] *= 1.12;
+        }
+      }
+    } };
+    L.rimGrass = true;
+  }
+  return L;
+}
 // The rock's columns over cell c: [x, y, height, slope x, slope y, foot, xi, yi] per world pixel, and the highest.
 // K (HD crags): K x K columns per world pixel, each at its own middle (x, y: world, fractional; xi, yi: the fine grid).
 function cliffPts(L, c, K = 1) {
@@ -1061,7 +1086,7 @@ function cliffItems(list, x0, y0, x1, y1, shows) {
   lookFogGround(lookView, x0, y0, x1, y1);   // fog lying on the ground, under the units
   poolItems(list, x0, y0, x1, y1, shows);   // lamp posts (light pools), with their shadows
   if (!LOOK.cliffs || !G.cliff) return;
-  const L = cliffLookFor(), now = performance.now(), until = now + CLIFF_MS;
+  const L = cliffPictureLook(), now = performance.now(), until = now + CLIFF_MS;
   cliffBakeStart(L);
   const baked = !!(L.bake && L.bake.ready), noSh = cliffShadowsBaked();
   if (L.bake && !baked && !L.bake.failed) return;   // (the sheets are coming: behind the deploying card, so none are made meanwhile)
@@ -1334,7 +1359,7 @@ function lookGround(g, x0, y0, x1, y1, shows) {
     if (x < x0 - 10 || x > x1 + 10 || y < y0 - 10 || y > y1 + 10) continue;
     bands[Math.min(B - 1, Math.max(0, Math.floor((1 - (G.t - tr[4]) / TRACK_LIFE) * B)))].push(tr);
   }
-  const kept = typeof GLR === 'object' && GLR && GLR.opt.trk && GLR.recOn(g);   // (WebGL: kept from frame to frame, tracksKept)
+  const kept = typeof GLR === 'object' && GLR && GLR.opt && GLR.opt.trk && GLR.recOn(g);   // (WebGL: kept from frame to frame, tracksKept)
   if (kept) tracksKept(g, T, x0, y0, x1, y1, snow, B);
   g.save(); g.lineWidth = 2.2; g.lineCap = 'butt';
   for (let b = 0; b < B && !kept; b++) {

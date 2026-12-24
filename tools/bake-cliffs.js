@@ -66,7 +66,7 @@ const ONLY = process.env.ONLY || '', base = HDK > 1 ? 'cliffs-hd' : 'cliffs', ou
     // of the map), tallest first within a region; a new sheet when SHEET px high is reached.
     const res = await p.evaluate(async ([id, SHEET, BLOCK, q, K]) => {
       newWorld('allies', 'hard', 1, 0, false, id); cliffLook = null;
-      const L = cliffLookFor(), items = [];
+      const L = cliffPictureLook(), items = [];
       for (const c of L.cells.keys()) {
         const pic = cliffPic(L, c, true, K);
         if (!pic) continue;

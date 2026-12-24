@@ -1335,7 +1335,7 @@ function draw() {
     // Units on a deck are drawn later with everything else, lifted to its height (look.js standLift), on top.
     for (const e of underDeck) { if (glRec) GLR.listDepth(viewDepth(e.x, e.y) + 10 + e.def.size.len); onHill(v, e.x, e.y, () => drawUnit(v, e, G.t)); }
     if (glRec) GLR.listDepth(null);
-    drawBridges(v, ox - 60, oy - 60, ox + bw + 60, oy + bh + 60);
+    const decks = drawBridges(v, ox - 60, oy - 60, ox + bw + 60, oy + bh + 60, ground);
     lap('crag');   // the crags in view found (and any made)
     for (const f of G.folk || []) if (f.st !== 'in' && inView(f) && G.seen[cellOfPos(f.x, f.y)]) ground.push({ kind: 'folk', v: f, y: f.y });
     for (const c of G.hens || []) if (inView(c) && G.seen[cellOfPos(c.x, c.y)]) ground.push({ kind: 'hen', v: c, y: c.y });
@@ -1376,6 +1376,7 @@ function draw() {
     }
     lap('list');
     depthSort(ground);
+    if (decks) for (const deck of decks) insertBridgeDeck(ground, deck, posOf);
     lap('sort');   // (the depth sort alone: diag.js frame benchmark)
     v.upright = true;   // from here on, pictures, pixels and labels stand upright (art.js uprightCtx)
     lap('list');   // tree shadows, the lists and the sort
@@ -1421,6 +1422,10 @@ function draw() {
     let scr = false, scrUp = false;
     const toList = () => { if (scr) { lv.setTransform(WM); lv.upright = scrUp; scr = false; } };
     for (const e of ground) {
+      if (e.kind === 'bdeck') {
+        toList(); if (glList) GLR.listDepth(null);
+        const up = lv.upright; lv.upright = false; e.draw(); lv.upright = up; continue;
+      }
       if (occs) { while (oi < occs.length && occs[oi].key - 6 <= e._key) reHill(occs[oi++]); drawn.push(drawnBox(e)); }
       if (e.kind === 'brail') {   // (V11 Phase 4A: a strip of the bridge's near parapet, at the bridge's depth: the bank never cuts it)
         toList(); if (glList) GLR.listDepth(e._key + 60);
@@ -5536,7 +5541,8 @@ function draw() {
   }
 
   layout();
-  startGame();
+  buildingMenuGround = true;
+  try { startGame(); } finally { buildingMenuGround = false; }
   showMenu('start');
   requestAnimationFrame(loop);
 

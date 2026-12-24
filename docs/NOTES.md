@@ -6611,6 +6611,17 @@ existing TPACK_CLIFF_V4 colour band on the V5 heights for both resolutions and u
 stock bakers alone omit those texture steps. Check `node tools/sim/terrain-bakes.js <repo> copperbay` and
 inspect the ramps and shore in Explore Map after any rebake.
 
+## Copper Bluffs terrain on Three Crossings, Crossroads Village, Lakeside and A Bridge Too Far
+
+These maps use Twin Lakes’ terrain and resource artwork. `bridgeEnds: false` keeps the stone
+approach off timber decks. The village generator mirrors the road tracks, keeps its own
+lamps and fills the existing market footprint with packed earth (`packedSquare`).
+Lakeside’s `grassRim` samples pasture without shoreline earth and follows the original
+cliff cells around the ramp. Its `raisedGuardrails` decks follow each ramp’s slope.
+Short near-rail strips sort with vehicles, trees and crags at the edge of the deck.
+A Bridge Too Far paints the terrain from its battle seed. The hidden menu skips its terrain
+pack so choosing another map starts with that map’s own artwork.
+
 ## Guardrail bridges on Twin Lakes, Rivergate City and Berlin (contributor's change by JGFortanelli, branch `friend/maps-bluffs-reskin`, looks only, released in 2026.12.22)
 
 A stand-in until the owner's own bridge art goes in; it replaced an earlier steel-truss Blender render (`bridge-steel`, removed).

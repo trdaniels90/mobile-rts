@@ -12,6 +12,10 @@
 
 const MAPS = {
   bridge: {
+    fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },
+    cliffTex: 'v4', cliffV5: true, shoreV6: true, v6Art: true, vegV7: true, vegArt: true,
+    groundV8: true, groundV8Art: true, rockV9: true, resV10: true, smoothGrass: true,
+    bridgeEnds: false,
     name: 'A Bridge Too Far',
     img: 'maps/bridge.png',   // from tools/make-map-previews.js
     blurb: 'An island split by two long lakes. Fight over the central road, the timber bridges or round the lake ends.',
@@ -20,6 +24,10 @@ const MAPS = {
     teamSize: 2,   // the largest alliance it is made for (see BATTLES): 1 v 1, 2 v 2 and co-op
   },
   river: {
+    fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },
+    cliffTex: 'v4', cliffV5: true, shoreV6: true, v6Art: true, vegV7: true, vegArt: true,
+    groundV8: true, groundV8Art: true, rockV9: true, resV10: true, smoothGrass: true,
+    bridgeEnds: false,
     name: 'Three Crossings',
     img: 'maps/river.png',
     blurb: 'A winding river splits west from east. A bridge crosses it in the middle, and shallow fords in the far north and the south. Creeks and cliffs make chokepoints. Ore lies on both banks, with gems beside every base and out by the crossings.',
@@ -421,6 +429,10 @@ const MAPS = {
     ],
   },
   lakes: {
+    fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },
+    cliffTex: 'v4', cliffV5: true, shoreV6: true, v6Art: true, vegV7: true, vegArt: true,
+    groundV8: true, groundV8Art: true, rockV9: true, resV10: true, smoothGrass: true,
+    raisedGuardrails: true, grassRim: true,
     name: 'Lakeside',
     img: 'maps/lakes.png',
     blurb: 'A big island of lakes for 3 v 3. The north fights the south round the lakes in the middle: four bridges cross them, and narrow land joins the flanks. Every base has ore of its own, with gems behind each and out by the lakes. North of the middle, a plateau ringed by cliffs looks down over a big ore field: one ramp up its back.',
@@ -801,6 +813,9 @@ const MAPS = {
     ],
   },
   village: {
+    fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },
+    cliffTex: 'v4', cliffV5: true, shoreV6: true, v6Art: true, vegV7: true, vegArt: true,
+    groundV8: true, groundV8Art: true, rockV9: true, resV10: true, smoothGrass: true,
     name: 'Crossroads Village',
     img: 'maps/village.png',
     blurb: 'Open farmland with a village where the roads meet. West fights east for the streets, the square and the gem fields at its gates. The houses are different every battle, block the way like any building and fall to the fighting round them.',
@@ -812,7 +827,11 @@ const MAPS = {
     // its own village. Neutral; hurt by blasts near them and by an ordered attack (ATTACK GROUND), down to rubble.
     startHill: true,   // every base on a broad hilltop (world.js makeHeights)
     village: true,
+    packedSquare: true,   // keep the street footprint clear of vegetation, finish it with dirt
     // A fixed layout, made by python3 tools/make-village-map.py (mirrored both ways, so the four starts are alike).
+    roads: [[[22.5,24.5],[36.5,37.5],[50.5,51.5]],[[22.5,119.5],[36.5,106.5],[50.5,92.5]],[[121.5,24.5],[107.5,37.5],[93.5,51.5]],[[121.5,119.5],[107.5,106.5],[93.5,92.5]],[[22.5,24.5],[21.5,46.5],[22.5,72.0]],[[22.5,119.5],[21.5,97.5],[22.5,72.0]],[[121.5,24.5],[122.5,46.5],[121.5,72.0]],[[121.5,119.5],[122.5,97.5],[121.5,72.0]],[[22.5,72.0],[50.5,71.0]],[[22.5,72.0],[50.5,73.0]],[[121.5,72.0],[93.5,71.0]],[[121.5,72.0],[93.5,73.0]],[[9.5,42.5],[21.5,40.5]],[[9.5,101.5],[21.5,103.5]],[[134.5,42.5],[122.5,40.5]],[[134.5,101.5],[122.5,103.5]],[[41.5,9.5],[36.5,25.5]],[[41.5,134.5],[36.5,118.5]],[[102.5,9.5],[107.5,25.5]],[[102.5,134.5],[107.5,118.5]],[[10.5,63.5],[21.5,60.5]],[[10.5,80.5],[21.5,83.5]],[[133.5,63.5],[122.5,60.5]],[[133.5,80.5],[122.5,83.5]],[[51,51.0],[93,51.0]],[[51.0,51],[51.0,93]],[[51,59.0],[93,59.0]],[[59.0,51],[59.0,93]],[[51,72.0],[64,72.0]],[[72.0,51],[72.0,64]],[[80,72.0],[93,72.0]],[[72.0,80],[72.0,93]],[[51,93.0],[93,93.0]],[[93.0,51],[93.0,93]],[[51,85.0],[93,85.0]],[[85.0,51],[85.0,93]]],
+    roadLamps: false,
+    streets: [[64,64,16,16]],
     square: [64,64,79,79],
     lamps: [[51.85,53.5],[53.5,51.85],[51.85,65.5],[65.5,51.85],[51.85,77.5],[77.5,51.85],[51.85,89.5],[89.5,51.85],[59.85,53.5],[53.5,59.85],[59.85,65.5],[65.5,59.85],[59.85,77.5],[77.5,59.85],[59.85,89.5],[89.5,59.85],[73.85,53.5],[53.5,73.85],[73.85,89.5],[89.5,73.85],[93.85,53.5],[53.5,93.85],[93.85,65.5],[65.5,93.85],[93.85,77.5],[77.5,93.85],[93.85,89.5],[89.5,93.85],[85.85,53.5],[53.5,85.85],[85.85,65.5],[65.5,85.85],[85.85,77.5],[77.5,85.85],[85.85,89.5],[89.5,85.85],[64.4,64.4],[79.6,64.4],[64.4,79.6],[79.6,79.6]],
     spawns: [[22,24],[22,119],[121,24],[121,119]],
