@@ -9,7 +9,7 @@
 //    error response), the ground is still drawn from the sheets at the end (G.ground.bakedOk) and the crag sheets are in;
 //    a 2x HD ground is never put in the resident sheets (gl.js resStart, which read it at 1x: the 2026.12.12.1 bug).
 //    SKIP: the map has no bake in this mode (painted live by design: only Copper Bluffs and Copper Bay have an HD ground
-//    bake, "A Bridge Too Far" has none).
+//    bake).
 //  2 WATER (pixels): fog off, at each start, at every bridge and (Phase 2.12) at the largest open water's shore ("water0",
 //    the camera framed where most open water and shoreline show together), normal zoom: each open-water cell's middle drawn
 //    as water, each dry flat cell's middle not (cells next to the shore, trees, rock, raised ground and anything standing on a

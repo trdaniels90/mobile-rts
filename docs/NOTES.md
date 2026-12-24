@@ -6619,7 +6619,7 @@ lamps and fills the existing market footprint with packed earth (`packedSquare`)
 Lakeside’s `grassRim` samples pasture without shoreline earth and follows the original
 cliff cells around the ramp. Its `raisedGuardrails` decks follow each ramp’s slope.
 Short near-rail strips sort with vehicles, trees and crags at the edge of the deck.
-A Bridge Too Far paints the terrain from its battle seed. The hidden menu skips its terrain
+A Bridge Too Far paints the terrain from its `layoutSeed`. The hidden menu skips its terrain
 pack so choosing another map starts with that map’s own artwork.
 
 ## Guardrail bridges on Twin Lakes, Rivergate City and Berlin (contributor's change by JGFortanelli, branch `friend/maps-bluffs-reskin`, looks only, released in 2026.12.22)
@@ -8060,4 +8060,5 @@ ore, gems and bridges are where they were.
 - **Old battles keep their land:** a saved game has its own `G.seed`; a replay's header and the game server's `start` message carry `land`
   (a replay without it, from before, uses its battle seed).
 - **The server needs this change too** (it makes the land), so it goes out as a normal release with a server deploy.
-- **Baked ground:** `tools/bake-ground.js` now includes this map, so `--check` says STALE until it is baked.
+- **Baked ground:** `tools/bake-ground.js` now includes this map. It uses the Copper Bluffs art, so rebake it with `BASE=<http url>
+  ONLY=bridge`, then `tools/bake-etc.js`. No HD ground (painted live). The hidden menu world never fetches these sheets (`newGround`).
