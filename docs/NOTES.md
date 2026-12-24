@@ -8035,3 +8035,18 @@ From the private engine work (Phases 0E to 0H). The battles are the same, step f
 - **Going back:** `SIMOPT_ON = false` in `world.js` (everyone, next release); `?simopt=0` in the address (one device); `RH_SIMOPT=0` in
   the game server's environment. For memory: `?modeldrop=0`, `?housepics=0`, `?ghostfree=0`. Saves, replays and online play are the same
   either way, and mixing is safe.
+
+## A Bridge Too Far: one fixed layout (contributor's change by JGFortanelli, branch `friend/bridge-fixed-layout`, both modes)
+
+A Bridge Too Far rolled new shorelines, woods, rocks and hills every battle. The owner agreed to one layout in all modes. Start positions,
+ore, gems and bridges are where they were.
+
+- **`layoutSeed`** on the `MAPS` entry: `genMap` and `makeHeights` make the land from it, the same every battle. `G.seed` is now the seed
+  of the land (what `groundSeed` and `groundKey` read) and `G.battleSeed` the battle's own (start positions, wind, storms); on every other
+  map they are equal. `mapFixed(id)` says whether a map's land never changes, so its ground can be baked.
+- **The pick:** 3,670 seeds were compared headless. Only about 15% left any way round the lake ends, which the map's description promises.
+  The chosen seed has room for an army at both ends and about as much high ground near the crossings on each side.
+- **Old battles keep their land:** a saved game has its own `G.seed`; a replay's header and the game server's `start` message carry `land`
+  (a replay without it, from before, uses its battle seed).
+- **The server needs this change too** (it makes the land), so it goes out as a normal release with a server deploy.
+- **Baked ground:** `tools/bake-ground.js` now includes this map, so `--check` says STALE until it is baked.

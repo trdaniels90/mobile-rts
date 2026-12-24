@@ -2,7 +2,8 @@
 // The maps, and the map picker used by the skirmish screen and the online lobby.
 // To add a map: give it an entry here, then make `genMap` (world.js) lay it out when `G.mapId` is its id.
 // `teamSize` says which battles it is made for (BATTLES, battleFits): 2 for 2 v 2 and co-op, 3 for 3 v 3 too.
-// A map with `rows` is a fixed layout (`genLayoutMap`); make one from a picture with tools/map-from-image.py.
+// A map with `rows` is a fixed layout (`genLayoutMap`); make one from a picture with tools/map-from-image.py. A map that
+// `genMap` makes from a seed is fixed by `layoutSeed` (A Bridge Too Far): every battle gets that seed's layout.
 // Owner's rules (2026-11-30): no weather on any map (no `weather`: no rain, falling snow, lightning or storms) and no
 // day/night cycle: every map is a day map, except one made from the start for a fixed hour, which keeps it (Heron Fen:
 // `daynight` with a fixed `clock`, always night). Winter maps keep their snowy ground (`theme: 'snow'`). Should rain come
@@ -15,6 +16,7 @@ const MAPS = {
     img: 'maps/bridge.png',   // from tools/make-map-previews.js
     blurb: 'An island split by two long lakes. Fight over the central road, the timber bridges or round the lake ends.',
     info: '144 × 144 cells · 8 start positions',
+    layoutSeed: 3641,   // the same shores, woods, rocks and hills every battle (docs/NOTES.md "A Bridge Too Far: one fixed layout")
     teamSize: 2,   // the largest alliance it is made for (see BATTLES): 1 v 1, 2 v 2 and co-op
   },
   river: {
@@ -2657,6 +2659,8 @@ const CustomMaps = (() => {
   };
 })();
 // A map's size in cells (MAP while it is played, see setMapSize).
+// Whether a map's land is the same every battle (traced `rows`, or generated from its own `layoutSeed`), so its ground can be baked.
+const mapFixed = (id) => !!MAPS[validMap(id)].rows || MAPS[validMap(id)].layoutSeed !== undefined;
 const mapSize = (id) => MAPS[validMap(id)].size || 144;
 // A map's look: 'snow', or undefined for the green summer one.
 const mapTheme = (id) => MAPS[validMap(id)].theme;

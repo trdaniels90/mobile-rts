@@ -464,7 +464,7 @@ const Net = (() => {
   // spec: a spectator (the server's): no side of their own, the whole map.
   // pace: the battle's General Rank pacing (rank.js GEN_PACES), the host's: from the server or the hosting phone's start; this phone's own
   // address when it hosts phone to phone.
-  function begin(r, seed, hostFaction, match, map, me, sides, diff, mode, spec, pace, drop) {
+  function begin(r, seed, hostFaction, match, map, me, sides, diff, mode, spec, pace, drop, land) {
     role = r;
     side = me !== undefined ? me : r === 'host' ? 0 : 1;
     lobby.match = match;
@@ -482,7 +482,7 @@ const Net = (() => {
     } else { sides = null; lobby.team = null; }
     lobby.oppName = sides ? opp : null;
     endBoot();
-    UIBridge.start({ seed, faction, me: side, opponent: opp || 'Commander', partner: lobby.team ? lobby.team.mates.join(' & ') : null, map: validMap(map), sides, diff, mode,
+    UIBridge.start({ seed, land, faction, me: side, opponent: opp || 'Commander', partner: lobby.team ? lobby.team.mates.join(' & ') : null, map: validMap(map), sides, diff, mode,
       save: lobby.save || null, resume: lobby.resume, spec: !!spec });
     if (typeof genPaceSet === 'function' && G) G.pace = genPaceSet(pace || (r === 'host' && !onServer() ? GEN_PACE.pick : 'control'));
     if (typeof genDropSet === 'function' && G) G.drop = genDropSet(drop || (r === 'host' && !onServer() ? GEN_DROP.pick : '32'));   // (the drop rule, the same way)
@@ -596,7 +596,7 @@ const Net = (() => {
       if (lobby.resumeOf) lobby.saves = null;
       listener();
     } else if (m.k === 'lobby' && lobby.me === 'guest') { lobby.host = Object.assign(lobby.host || { name: 'Commander' }, { faction: m.faction, map: validMap(m.map) }); listener(); }
-    else if (m.k === 'start' && (lobby.me === 'guest' || lobby.via === 'server')) { lobby.save = m.save || null; lobby.resume = m.resume; begin('guest', m.seed, m.faction, m.match, m.map, m.side, m.sides, m.diff, m.mode, !!m.spec, m.pace, m.drop); }
+    else if (m.k === 'start' && (lobby.me === 'guest' || lobby.via === 'server')) { lobby.save = m.save || null; lobby.resume = m.resume; begin('guest', m.seed, m.faction, m.match, m.map, m.side, m.sides, m.diff, m.mode, !!m.spec, m.pace, m.drop, m.land); }
     else if (m.k === 'replay') Replay.answered(m.ok);   // (the server kept this battle's replay, or could not)
     else if (m.k === 'boot' && boot) { boot.prog = Array.isArray(m.prog) ? m.prog : null; listener(); }   // (the server: everyone's loading)
     else if (m.k === 'run' && boot) runNow();
