@@ -241,11 +241,131 @@ function tpackV7Kinds() {
 // A tree sprite for V7: made from the 4x strip in one resample (the canopy's narrowing and the scale together; before it was
 // drawn twice, which softened it), the foliage graded first: a little more contrast about its own mean, lit tops lifted and
 // a light unsharp mask (the target's trees read crisp at play zoom). Kept per (item, scale); filled in when the strip comes.
+const tpackFenFor = (id) => !!(MAPS[validMap(id)] && MAPS[validMap(id)].fenGround);
+let TPACK_FEN = false;
+function tpackFenSet(on) { TPACK_FEN = !!on; }
+// Fen foliage (MAPS `fenGround`): tones the sunny V7 trees, saplings, bushes and tufts down to dark, muted olive suited to
+// Heron Fen (dull: a weathered olive-brown variant for dying trees). Trunks are darkened/dampened; painted shadows stay.
+function tpackFenFoliage(c, dull) {
+  const g = c.getContext('2d'), id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+  for (let p = 0; p < d.length; p += 4) {
+    if (d[p + 3] < 8) continue;
+    const r = d[p], gg = d[p + 1], b = d[p + 2], l = r * 0.3 + gg * 0.59 + b * 0.11;
+    if (l < 8) continue;
+    if (gg < r * 0.92) { d[p] = r * 0.78; d[p + 1] = gg * 0.8; d[p + 2] = b * 0.82; continue; }
+    const lit = Math.min(1, Math.max(0, (l - 75) / 100)), sat = dull ? 0.34 : 0.5, k = (dull ? 0.62 : 0.66) + 0.12 * lit;
+    const R = (l + (r - l) * sat) * (dull ? 1.04 : 0.98), G2 = (l + (gg - l) * sat) * (dull ? 0.84 : 0.88), B = (l + (b - l) * sat) * 0.7;
+    d[p] = Math.min(255, R * k); d[p + 1] = Math.min(255, G2 * k); d[p + 2] = Math.min(255, B * k);
+  }
+  g.putImageData(id, 0, 0);
+}
+// Weathered dead bare tree derived from an existing burnt-tree sprite (grey-brown damp deadwood instead of black charcoal).
+const fenDeadCache = new WeakMap();
+function tpackFenDead(burnt) {
+  if (!burnt || !burnt.img) return burnt;
+  let out = fenDeadCache.get(burnt);
+  if (out) return out;
+  const src = burnt.img, c = mkCanvas(src.width, src.height), g = c.getContext('2d');
+  g.drawImage(src, 0, 0);
+  const id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+  for (let p = 0; p < d.length; p += 4) {
+    if (d[p + 3] < 8) continue;
+    const l = d[p] * 0.3 + d[p + 1] * 0.59 + d[p + 2] * 0.11;
+    const t = Math.min(1, l / 90);
+    d[p] = Math.min(255, 36 + t * 44); d[p + 1] = Math.min(255, 34 + t * 38); d[p + 2] = Math.min(255, 29 + t * 28);
+  }
+  g.putImageData(id, 0, 0);
+  if (src._k) c._k = src._k;
+  out = Object.assign({}, burnt, { img: c });
+  fenDeadCache.set(burnt, out);
+  return out;
+}
+// Damp fen rock: cooler, darker, mossy slate tone instead of dry sunny Copper Bluffs sandstone.
+function tpackFenRock(c) {
+  const g = c.getContext('2d'), id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+  for (let p = 0; p < d.length; p += 4) {
+    if (d[p + 3] < 8) continue;
+    const r = d[p], gg = d[p + 1], b = d[p + 2], l = r * 0.3 + gg * 0.59 + b * 0.11;
+    if (l < 8) continue;
+    const lit = Math.min(1, Math.max(0, (l - 90) / 110)), k = 0.66 + 0.14 * lit, moss = gg > r * 1.04;
+    const sat = moss ? 0.55 : 0.42;
+    const R = (l + (r - l) * sat) * (moss ? 0.94 : 0.88), G2 = (l + (gg - l) * sat) * (moss ? 0.92 : 0.94), B = (l + (b - l) * sat) * (moss ? 0.72 : 0.92);
+    d[p] = Math.min(255, R * k); d[p + 1] = Math.min(255, G2 * k); d[p + 2] = Math.min(255, B * k);
+  }
+  g.putImageData(id, 0, 0);
+}
+// Fen woods & rocks post-pass (called from art.js newGround for MAPS `fenGround` only): adds a scattering of bare/dull dead
+// trees in the fen's woods, and removes upright boulders from causeways/roads/ramps/jetties/shallows while converting kept
+// cliff-foot and off-path bank rocks to damp V9 rocks (or flat stone clusters under units).
+function tpackFenTrees(g) {
+  const trees = g && g.ground && g.ground.trees;
+  if (!trees || !trees.length) return;
+  for (const tr of trees) {
+    let h = Math.imul(Math.round(tr.x), 374761393) ^ Math.imul(Math.round(tr.y), 668265263) ^ 0x4f3e2d1c;
+    h = Math.imul(h ^ (h >>> 13), 1274126177); const u = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    const cx = Math.max(0, Math.min(MAP - 1, Math.floor(tr.x / CELL))), cy = Math.max(0, Math.min(MAP - 1, Math.floor(tr.y / CELL)));
+    const low = !g.hgt || g.hgt[cy * MAP + cx] < 12;
+    if (u < (low ? 0.16 : 0.06) && tr.burnt) { tr.s = tpackFenDead(tr.burnt); continue; }
+    if (u < (low ? 0.38 : 0.2) && tr.s) {
+      if (tr.s.v7a) tr.s = tpackV7ArtSprite(tr.s.v7a[0], tr.s.v7a[1], tr.s, true);
+      else if (tr.s.v7) tr.s = tpackV7Sprite(tr.s.v7[0], tr.s.v7[1], tr.s, true);
+    }
+  }
+}
+function tpackFenRocks(g) {
+  const rocks = g && g.ground && g.ground.rocks;
+  if (!rocks || !rocks.length) return;
+  const low = g.ground.low ? (g.ground.low = g.ground.low.filter((e) => !e.fen)) : (g.ground.low = []), terr = g.terr, cliff = g.cliff, ford = g.ford;
+  const nearPath = (cx, cy) => {
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const x = cx + i, y = cy + j; if (x < 0 || y < 0 || x >= MAP || y >= MAP) continue;
+      const c = y * MAP + x;
+      if (terr[c] === 1 || terr[c] === 5 || (ford && ford[c])) return true;
+    }
+    return false;
+  };
+  const nearCliff = (cx, cy) => {
+    if (!cliff) return false;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const x = cx + i, y = cy + j; if (x >= 0 && y >= 0 && x < MAP && y < MAP && cliff[y * MAP + x]) return true;
+    }
+    return false;
+  };
+  const medPool = [25, 27, 6, 7, 9, 10], flatPool = [15, 16, 17, 18, 19, 20, 21, 22];
+  const kept = [];
+  for (const r of rocks) {
+    if (r.v9) { kept.push(r); continue; }
+    const cx = Math.floor(r.x / CELL), cy = Math.floor(r.y / CELL);
+    if (cx < 0 || cy < 0 || cx >= MAP || cy >= MAP) continue;
+    let h = Math.imul(Math.round(r.x * 3), 374761393) ^ Math.imul(Math.round(r.y * 3), 668265263) ^ 0x6b2c1a9d;
+    h = Math.imul(h ^ (h >>> 13), 1274126177); const u = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    if (nearPath(cx, cy)) continue;   // never put upright boulders on/next to mud causeways, ramps, roads, lanes, jetties or shallows
+    const onCliff = nearCliff(cx, cy);
+    if (onCliff) {
+      if (u < 0.72) {
+        const v = medPool[Math.floor(u * 97) % medPool.length], sc = tpackV9Q(0.35 + (r.sc || 0.4) * 0.45);
+        kept.push({ kind: 'rockpic', v9: true, v, sc, x: r.x, y: r.y });
+        low.push({ kind: 'shade', x: r.x, y: r.y, w: 27 * sc * 0.8, c: true, fen: 1 });
+      }
+      continue;
+    }
+    // Off-path grass/water bank: mostly flat stones under units, a few small mossy rocks tucked on the bank edge
+    if (u < 0.22) {
+      const v = medPool[Math.floor(u * 53) % 2], sc = tpackV9Q(0.32 + u * 0.75);
+      kept.push({ kind: 'rockpic', v9: true, v, sc, x: r.x, y: r.y });
+      low.push({ kind: 'shade', x: r.x, y: r.y, w: 27 * sc * 0.75, c: true, fen: 1 });
+    } else if (u < 0.58 && terr[cy * MAP + cx] === 0) {
+      low.push({ kind: 'stone', i: flatPool[Math.floor(u * 131) % flatPool.length], sc: tpackV9Q(0.55 + (u - 0.22) * 0.8), x: r.x, y: r.y, fen: 1 });
+    }
+  }
+  g.ground.rocks = kept;
+  if (low.length) low.sort((a, b) => a.y - b.y || a.x - b.x);
+}
 const V7_SPR = new Map();
-function tpackV7Sprite(j, sc, fallback) {
-  const deep = V7_DEEP && TREE_PICS.pine.includes(j), key = j + ':' + sc + (deep ? ':d' : '') + (V11_TONE ? ':t' : '');
+function tpackV7Sprite(j, sc, fallback, dull) {
+  const fen = TPACK_FEN, deep = V7_DEEP && TREE_PICS.pine.includes(j), key = j + ':' + sc + (deep ? ':d' : '') + (V11_TONE ? ':t' : '') + (fen ? (dull ? ':f2' : ':f') : '');
   let s = V7_SPR.get(key);
-  if (!s) { s = Object.assign({}, fallback); s.v7 = [j, sc]; s.deep = deep; s.tone = V11_TONE ? (TREE_PICS.pine.includes(j) ? 2 : 1) : 0; V7_SPR.set(key, s); }
+  if (!s) { s = Object.assign({}, fallback); s.v7 = [j, sc]; s.deep = deep; s.fen = fen ? (dull ? 2 : 1) : 0; s.tone = V11_TONE ? (TREE_PICS.pine.includes(j) ? 2 : 1) : 0; V7_SPR.set(key, s); }
   if (treePicImg && !s.v7done) tpackV7Fill(s);
   return s;
 }
@@ -277,6 +397,7 @@ function tpackV7Fill(s) {
   if (hd) c._k = kt;
   if (s.deep) tpackV7DeepGreen(c);
   if (s.tone) tpackV11Tone(c, s.tone === 2);   // (V11 Phase 3)
+  if (s.fen) tpackFenFoliage(c, s.fen === 2);
   Object.assign(s, { img: c, ox: ox * sc * f, oy: oy * sc, sh: mkCanvas(1, 1), sox: 0, soy: 0, pic: true, narrow: true, v7done: true });
 }
 function tpackV7Refill() {   // (the strip came after the woods were laid: every V7 sprite filled, the far view's blocks made again)
@@ -305,10 +426,10 @@ function tpackV7ArtLoad() {
 // A sprite of piece i of the strip at sc of its size: one resample from 4x, no grade, no narrowing (the art is drawn for the
 // game's view and light). Until the strip is in, it is the fallback (a V2 tree); filled when it comes.
 const V7A_SPR = new Map();
-function tpackV7ArtSprite(i, sc, fallback) {
-  const deep = V7_DEEP && tpackV7Kind('spruce').includes(i), key = i + ':' + sc + (deep ? ':d' : '') + (V11_TONE ? ':t' : '');
+function tpackV7ArtSprite(i, sc, fallback, dull) {
+  const fen = TPACK_FEN, deep = V7_DEEP && tpackV7Kind('spruce').includes(i), key = i + ':' + sc + (deep ? ':d' : '') + (V11_TONE ? ':t' : '') + (fen ? (dull ? ':f2' : ':f') : '');
   let s = V7A_SPR.get(key);
-  if (!s) { s = Object.assign({}, fallback || { img: mkCanvas(1, 1), ox: 0, oy: 0 }); s.v7a = [i, sc]; s.deep = deep; s.tone = V11_TONE ? (tpackV7Kind('spruce').includes(i) || tpackV7Kind('pine').includes(i) ? 2 : tpackV7Kind('broadleaf').includes(i) || tpackV7Kind('sapling').includes(i) ? 1 : 0) : 0; V7A_SPR.set(key, s); }
+  if (!s) { s = Object.assign({}, fallback || { img: mkCanvas(1, 1), ox: 0, oy: 0 }); s.v7a = [i, sc]; s.deep = deep; s.fen = fen ? (dull ? 2 : 1) : 0; s.tone = V11_TONE ? (tpackV7Kind('spruce').includes(i) || tpackV7Kind('pine').includes(i) ? 2 : tpackV7Kind('broadleaf').includes(i) || tpackV7Kind('sapling').includes(i) ? 1 : 0) : 0; V7A_SPR.set(key, s); }
   if (V7ART && !s.v7done) tpackV7ArtFill(s);
   return s;
 }
@@ -319,6 +440,7 @@ function tpackV7ArtFill(s) {
   if (hd) c._k = kt;
   if (s.deep) tpackV7DeepGreen(c);
   if (s.tone) tpackV11Tone(c, s.tone === 2);   // (V11 Phase 3)
+  if (s.fen) tpackFenFoliage(c, s.fen === 2);
   Object.assign(s, { img: c, ox: ox * sc, oy: oy * sc, sh: mkCanvas(1, 1), sox: 0, soy: 0, pic: true, narrow: true, v7done: true });
 }
 // The pieces of a kind (indexes into the strip), from the table when it is in, else from the build's known order.
@@ -394,7 +516,7 @@ const v9Cache = new Map();
 function tpackV9Sprite(i, sc) {
   if (!V9ART) return null;
   sc = tpackV9Q(sc);
-  const key = i + ':' + sc + (V9_P3 ? ':3' : '');
+  const fen = TPACK_FEN, key = i + ':' + sc + (V9_P3 ? ':3' : '') + (fen ? ':f' : '');
   let s = v9Cache.get(key);
   if (s) return s;
   const F = i >= 1000;   // (V9 Phase 4: the replacement pieces, numbered from 1000)
@@ -402,6 +524,7 @@ function tpackV9Sprite(i, sc) {
   const [x, w, h, ox, oy] = F ? V9ART.tf.items[i - 1000] : V9ART.t.items[i];
   s = { img: tpackDisp(F ? V9ART.imgf : V9ART.img, x, w, h, sc, false), ox: ox * sc, oy: oy * sc };
   if (V9_P3) tpackV9Contrast(s.img);   // (Phase 3)
+  if (fen) tpackFenRock(s.img);
   v9Cache.set(key, s);
   return s;
 }

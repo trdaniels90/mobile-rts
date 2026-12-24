@@ -1185,6 +1185,18 @@ const tpackMap = (id) => !!MAPS[validMap(id)].cliffTex;
 const TPACK_HILL_SHADE = (() => { const m = typeof location !== 'undefined' && (location.search || '').match(/[?&]hillshade=([0-9.]+)/); return m ? +m[1] : 1.3; })();
 const hillShadeFor = (id) => (tpackMap(id) ? TPACK_HILL_SHADE : typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
 const mapExtra = (id, key, crag) => { if (!tpackMap(id)) return null; const m = MAPS[validMap(id)], T = TERRAIN_TUNE_SET, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
+  if (!key && typeof tpackFenSet === 'function') tpackFenSet(!!m.fenGround);
+  if (m.fenGround) {
+    // Fen ground (MAPS `fenGround`): keeps the fen's own painted olive grass, murky water, weedy shallows and full-width mud
+    // causeways/roads while enabling V7 vegetation and V9 rocks in groundPainter. Leaving out v5*/v6*/v8*/tune avoids the null N0
+    // crash in groundPixels without editing hashed painter functions.
+    const o = { ...(key ? {} : { hs: TPACK_HILL_SHADE }), smooth: !!m.smoothGrass, fenGround: true, ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}) };
+    if (key) { o.pack = true; return o; }
+    // groundPixels reads extra.pack once before groundPainter reads it: false there keeps mud roads/causeways at full width.
+    let reads = 0;
+    Object.defineProperty(o, 'pack', { enumerable: true, get() { return ++reads > 1; } });
+    return o;
+  }
   // V6's bridge ends (the worn apron, the stone abutments, the supplied decal) suit Copper Bluffs' narrow bridge. A map with concrete
   // bridges (MAPS `bridge: 'concrete'`, wide decks with their own approach slabs: Twin Lakes) leaves them out, so its ground stays as it is.
   const stoneEnds = m.bridge !== 'concrete';
@@ -1193,23 +1205,23 @@ const mapExtra = (id, key, crag) => { if (!tpackMap(id)) return null; const m = 
 // ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
 // turned by the view, near enough up the screen); each piece's look from its own draw q, so every tile paints it the same.
 function lowGrowth7(g, s) {
-  const { x, y, r, a, q } = s;
+  const { x, y, r, a, q } = s, fen = typeof TPACK_FEN !== 'undefined' && TPACK_FEN;
   if (s.low === 'floor') {   // the forest floor: a soft dark, slightly olive pool
-    const gr = g.createRadialGradient(x, y, 0, x, y, r * 1.25);
-    gr.addColorStop(0, `rgba(0,52,0,${0.55 * a})`); gr.addColorStop(0.6, `rgba(0,52,0,${0.42 * a})`); gr.addColorStop(1, 'rgba(0,56,0,0)');   // (the deep green: gl.js keeps its shade, V7)
+    const gr = g.createRadialGradient(x, y, 0, x, y, r * 1.25), c0 = fen ? '16,20,10' : '0,52,0', c1 = fen ? '18,22,12' : '0,56,0';
+    gr.addColorStop(0, `rgba(${c0},${(fen ? 0.42 : 0.55) * a})`); gr.addColorStop(0.6, `rgba(${c0},${(fen ? 0.3 : 0.42) * a})`); gr.addColorStop(1, `rgba(${c1},0)`);   // (the deep green: gl.js keeps its shade, V7)
     g.fillStyle = gr; g.fillRect(x - r * 1.3, y - r * 1.3, r * 2.6, r * 2.6); return;
   }
   if (s.low === 'shadow') {   // contact shadow at a tree's foot (its own painted shadow falls further off, down and right)
-    const gr = g.createRadialGradient(x + 0.6, y + 0.6, 0, x + 0.6, y + 0.6, r);
-    gr.addColorStop(0, 'rgba(0,40,0,0.6)'); gr.addColorStop(0.55, 'rgba(0,44,0,0.34)'); gr.addColorStop(1, 'rgba(0,44,0,0)');
+    const gr = g.createRadialGradient(x + 0.6, y + 0.6, 0, x + 0.6, y + 0.6, r), c0 = fen ? '12,15,8' : '0,40,0', c1 = fen ? '14,17,9' : '0,44,0';
+    gr.addColorStop(0, `rgba(${c0},0.6)`); gr.addColorStop(0.55, `rgba(${c1},0.34)`); gr.addColorStop(1, `rgba(${c1},0)`);
     g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2 + 2, r * 2 + 2); return;
   }
   if (s.low === 'shadow3') {   // (Phase 3) contact shadow in two parts: a tight dark core at the trunk, a soft wider pool under the crown
-    const gr = g.createRadialGradient(x + 0.4, y + 0.3, 0, x + 0.4, y + 0.3, r * 1.25);
-    gr.addColorStop(0, 'rgba(0,44,0,0.42)'); gr.addColorStop(0.6, 'rgba(0,46,0,0.26)'); gr.addColorStop(1, 'rgba(0,46,0,0)');
+    const gr = g.createRadialGradient(x + 0.4, y + 0.3, 0, x + 0.4, y + 0.3, r * 1.25), c0 = fen ? '14,17,9' : '0,44,0', c1 = fen ? '16,19,10' : '0,46,0';
+    gr.addColorStop(0, `rgba(${c0},0.42)`); gr.addColorStop(0.6, `rgba(${c1},0.26)`); gr.addColorStop(1, `rgba(${c1},0)`);
     g.fillStyle = gr; g.fillRect(x - r * 1.3, y - r * 1.3, r * 2.6 + 2, r * 2.6 + 2);
-    const c2 = g.createRadialGradient(x, y, 0, x, y, 2.6);
-    c2.addColorStop(0, 'rgba(0,30,0,0.75)'); c2.addColorStop(1, 'rgba(0,34,0,0)');
+    const c2 = g.createRadialGradient(x, y, 0, x, y, 2.6), c2a = fen ? '10,12,6' : '0,30,0', c2b = fen ? '12,14,8' : '0,34,0';
+    c2.addColorStop(0, `rgba(${c2a},0.75)`); c2.addColorStop(1, `rgba(${c2b},0)`);
     g.fillStyle = c2; g.fillRect(x - 3, y - 3, 6, 6); return;
   }
   if (s.low === 'bush') {   // a shrub: a shadow, then a few overlapping leafy clumps, dark below, lit on top left
@@ -3132,7 +3144,8 @@ function makeGround(painter, legacy, baked) {
     return true;
   }
   if (pool) {
-    for (const w of pool.workers) w.postMessage({ init: true, gen, MAP, args: painter.args });
+    const wArgs = painter.args[8] && painter.args[8].fenGround ? painter.args.slice(0, 8).concat([{ ...painter.args[8], pack: false }]) : painter.args;
+    for (const w of pool.workers) w.postMessage({ init: true, gen, MAP, args: wArgs });
     pool.onTile = (m) => {
       if (m.gen !== gen) return;
       if (m.pv) {
@@ -3435,6 +3448,7 @@ function newGround(g, legacy) {
   g.marks = g.marks || [];
   g.tctx = GROUND_LAYER; g.dctx = DECAL_LAYER;
   const id = validMap(g.mapId), man = GroundSheets.manifest, bm = GroundSheets.ok() && man && man.maps && man.maps[id];
+  if (typeof tpackFenSet === 'function') tpackFenSet(!!MAPS[id].fenGround);
   const baked0 = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
   const hm = GK > 1 && GroundSheetsHD.ok() ? GroundSheetsHD.manifest : null, hb = hm && hm.maps && hm.maps[id];
   const bakedHD = hb && hb.key === groundKey(g) && hm.k === GK ? { dir: 'grounds-hd/' + id + '/', q: '?k=' + hb.key + '.' + hm.code, patched: !!hm.patched, dressed: !!hb.dressed, shadows: !!hm.shadows, etc: !!hb.etc, k: hm.k } : null;
@@ -3442,13 +3456,13 @@ function newGround(g, legacy) {
   const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
   // (V5: its scree tile is in the artwork fetched only for its map: the ground made again once it is in, unless baked)
   if (typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(g.mapId) && !tpackV6ArtReady()) tpackV6Load().then(() => {
-    if (typeof G === 'undefined' || G !== g || !g.ground || g.ground.v6re) return;
+    if (MAPS[id].fenGround || typeof G === 'undefined' || G !== g || !g.ground || g.ground.v6re) return;
     if (!baked) { newGround(g, legacy); g.ground.v6re = true; return; }
     // (baked ground: it was baked with the package; only the stones standing on it (boulders, abutments) made again with it)
     const p2 = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
     g.ground.rocks = p2.rocks(); g.ground.v6re = true;
   });
-  if (!baked && typeof tpackV5P2 === 'function' && tpackV5P2(g.mapId) && !tpackV5Ready()) tpackV5Load().then(() => { if (typeof G !== 'undefined' && G === g && g.ground && !g.ground.v5re) { newGround(g, legacy); g.ground.v5re = true; } });
+  if (!baked && !MAPS[id].fenGround && typeof tpackV5P2 === 'function' && tpackV5P2(g.mapId) && !tpackV5Ready()) tpackV5Load().then(() => { if (typeof G !== 'undefined' && G === g && g.ground && !g.ground.v5re) { newGround(g, legacy); g.ground.v5re = true; } });
   g.ground = makeGround(painter, legacy, baked);
   g.ground.baked = !!baked; g.ground.painter = painter;
   // The trees, drawn live over the ground (treesInView, drawTree); an old save's ground pictures have them painted in.
@@ -3457,6 +3471,10 @@ function newGround(g, legacy) {
   if (typeof tpackV10Prebuild === 'function') tpackV10Prebuild(g);   // (V11: the resource tiles made while the Loading card shows)
   if (typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(g.mapId) && !(typeof HEADLESS !== 'undefined' && HEADLESS)) tpackV11BridgeLoad(g);   // (V11 Phase 4A: the bridge's modules, while the Loading card shows)
   g.ground.low = legacy || (typeof HEADLESS !== 'undefined' && HEADLESS) || !painter.low ? [] : painter.low() || [];   // (V7 Phase 2: the undergrowth, lowVegDraw)
+  if (MAPS[id].fenGround && !legacy && !(typeof HEADLESS !== 'undefined' && HEADLESS)) {
+    if (typeof tpackFenTrees === 'function') tpackFenTrees(g);
+    if (typeof tpackFenRocks === 'function') tpackFenRocks(g);
+  }
   if (typeof lowVegReset === 'function') lowVegReset();
   const G0 = G; G = g;   // (add reads G.marks)
   try { for (let i = 0; i < g.marks.length; i++) g.ground.add(i); } finally { G = G0; }
