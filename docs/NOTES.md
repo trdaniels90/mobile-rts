@@ -2826,13 +2826,14 @@ Owner picked "faster buildings/walls/props" next (no look change). Same benchmar
   carries Twin Lakes' look flags (`fields`, `cliffTex`, `cliffV5`, `shoreV6`, `v6Art`, `vegV7`, `vegArt`, `groundV8`, `groundV8Art`,
   `rockV9`, `resV10`, `smoothGrass`) plus `fenGround: true`. Without `fenGround`, `groundPixels`'s cliff-foot code reads `P.N0`
   (only allocated for summer maps) and crashes, and `extra.pack` shrinks the fen's mud roads, ramps, causeways and village lanes
-  (dirt cells, not `G.road` lines). With `fenGround: true`, `art.js` `mapExtra` (unhashed, so no other map's bakes go stale)
-  returns the reduced set (`hs`, `smooth`, `v7*`, `v9*`, with `pack` false for `groundPixels` and its workers and true for
-  `groundPainter`), preserving the fen's olive grass, dark mud, murky pools, weedy shallows and timber jetties. `tpack.js` tones
-  V7 foliage and undergrowth to dark muted olive with a scattering of weathered dead trees (`tpackFenTrees`), tones V9 rocks darker
-  and damper (`tpackFenRock`), and keeps upright boulders off mud roads, ramps, causeways, village lanes, jetties and shallows
-  (`tpackFenRocks`); `lowGrowth7` paints a dark olive forest floor. Ground, crags (1x and `--hd`) and `.etc` rebaked for `marsh`
-  over HTTP; gameplay hashes match upstream `main` on seeds 1, 7 and 4242.
+  (dirt cells, not `G.road` lines). With `fenGround: true`, `art.js` `mapExtra` (unhashed, pure, no side effects) returns the
+  reduced set (`hs`, `smooth`, `v7*`, `v9*`, `pack: true`), and `makeMapPainter` passes two plain objects — `pack: false` to
+  `groundPixels` and ground workers, `pack: true` to `groundPainter` — preserving the fen's olive grass, dark mud, murky pools,
+  weedy shallows and timber jetties without editing any hashed function. `tpack.js` tones V7 foliage and undergrowth to muted
+  olive with scattered weathered dead trees (`tpackFenTrees`), tones V9 rocks darker and damper (`tpackFenRock`), keeps upright
+  boulders off mud paths, jetties and shallows (`tpackFenRocks`), and lifts V10 gems with a soft glow (`tpackFenGemFinish`,
+  cached under `:f`) so gem fields read at night through the mist; `lowGrowth7` paints a dark olive forest floor. Ground, crags
+  (1x and `--hd`) and `.etc` rebaked for `marsh` over HTTP; gameplay hashes match upstream `main` on seeds 1, 7 and 4242.
 
 ## Rain runs off roofs, puddles (after 2026.11.22.2, not released, every map with rain, both modes, looks only)
 

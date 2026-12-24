@@ -1185,22 +1185,35 @@ const tpackMap = (id) => !!MAPS[validMap(id)].cliffTex;
 const TPACK_HILL_SHADE = (() => { const m = typeof location !== 'undefined' && (location.search || '').match(/[?&]hillshade=([0-9.]+)/); return m ? +m[1] : 1.3; })();
 const hillShadeFor = (id) => (tpackMap(id) ? TPACK_HILL_SHADE : typeof HILL_SHADE !== 'undefined' ? HILL_SHADE : 1);
 const mapExtra = (id, key, crag) => { if (!tpackMap(id)) return null; const m = MAPS[validMap(id)], T = TERRAIN_TUNE_SET, v5 = typeof tpackV5For === 'function' && tpackV5For(id), p2 = v5 && tpackV5P2(id), p3 = p2 && tpackV5P3(id), p4 = p3 && tpackV5P4(id), hd = typeof mapHillDraw === 'function' ? mapHillDraw(id) : 2.5;
-  if (!key && typeof tpackFenSet === 'function') tpackFenSet(!!m.fenGround);
   if (m.fenGround) {
     // Fen ground (MAPS `fenGround`): keeps the fen's own painted olive grass, murky water, weedy shallows and full-width mud
     // causeways/roads while enabling V7 vegetation and V9 rocks in groundPainter. Leaving out v5*/v6*/v8*/tune avoids the null N0
     // crash in groundPixels without editing hashed painter functions.
-    const o = { ...(key ? {} : { hs: TPACK_HILL_SHADE }), smooth: !!m.smoothGrass, fenGround: true, ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}) };
-    if (key) { o.pack = true; return o; }
-    // groundPixels reads extra.pack once before groundPainter reads it: false there keeps mud roads/causeways at full width.
-    let reads = 0;
-    Object.defineProperty(o, 'pack', { enumerable: true, get() { return ++reads > 1; } });
-    return o;
+    return { ...(key ? {} : { hs: TPACK_HILL_SHADE }), smooth: !!m.smoothGrass, fenGround: true, ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), pack: true };
   }
   // V6's bridge ends (the worn apron, the stone abutments, the supplied decal) suit Copper Bluffs' narrow bridge. A map with concrete
   // bridges (MAPS `bridge: 'concrete'`, wide decks with their own approach slabs: Twin Lakes) leaves them out, so its ground stays as it is.
   const stoneEnds = m.bridge !== 'concrete';
   return { ...(key ? {} : { hs: TPACK_HILL_SHADE }), pads: m.pads || m.streets || null, smooth: !!m.smoothGrass, pack: true, ...(v5 ? { v5: true } : {}), ...(p2 ? { v5p2: true, scree: key ? 'v5' : tpackScree() } : {}), ...(p3 ? { v5p3: true } : {}), ...(p4 ? { v5p4: true } : {}), ...(typeof tpackV6P2 === 'function' && tpackV6P2(id) ? { v6p2: true, ...(typeof TPACK_V6 !== 'undefined' && tpackV6Has('shore') ? { shore6: key ? 'shore6:' + TPACK_V6.shore.b64.length : tpackShore6() } : {}), ...(!stoneEnds ? {} : typeof TPACK_V6 !== 'undefined' && tpackV6Has('abutDecal') ? { abut6: TPACK_V6.abutDecal.length } : {}), ...(tpackV6P4(id) ? { v6p4: true } : {}) } : {}), ...(typeof tpackV6For === 'function' && tpackV6For(id) ? { v6: true, bridges: (stoneEnds && typeof G !== 'undefined' && G && G.bridges || []).map((b) => [Math.round(b.a.x), Math.round(b.a.y), Math.round(b.b.x), Math.round(b.b.y), Math.round(b.w)]) } : {}), ...(hd !== 2.5 ? { hillDraw: hd } : {}), ...(!crag && typeof tpackV11P3 === 'function' && tpackV11P3(id) ? { v11p3: 1 } : {}), ...(!crag && typeof tpackV11BridgeFor === 'function' && tpackV11BridgeFor(id) ? { v11bridge: 1 } : {}), ...(!key && typeof tpackV9For === 'function' && tpackV9For(id) ? { v9: 1, ...(tpackV9P3(id) ? { v9p3: 1, ...(tpackV9P4(id) ? { v9p4: 1 } : {}) } : {}) } : {}), ...(typeof tpackV8For === 'function' && tpackV8For(id) ? { v8: 1, ...(tpackV8P3(id) ? { v8p3: 1 } : {}) } : {}), ...(typeof tpackV7For === 'function' && tpackV7For(id) ? { v7: 1, ...(tpackV7P2(id) ? { v7p2: 1, ...(tpackV7P3(id) ? { v7p3: 1 } : {}) } : {}) } : {}), ...(T.on ? { tune: { trackHalf: T.trackHalf, ruts: T.ruts, offTrack: T.offTrack, bank0: T.bank0, bankPatchy: T.bankPatchy, cliffFoot: T.cliffFoot, roadPale: T.roadPale, shoreGravel: T.shoreGravel, cliffSolid: T.cliffSolid } } : {}) }; };
+// Builds a map's ground painter. For MAPS `fenGround`, passes two plain extra objects: pack:false to groundPixels (and ground
+// workers) so dirt-cell mud roads, ramps, causeways and village lanes stay full width, and pack:true to groundPainter for V7/V9.
+function makeMapPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, id) {
+  const extra = mapExtra(id);
+  if (!extra || !extra.fenGround) return groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, extra);
+  const pxExtra = Object.assign({}, extra, { pack: false });
+  const px = groundPixels(terr, seed, roads, cliffs, fords, theme, hgt, mesas, pxExtra);
+  const sc = groundPainter(terr, seed, roads, bridges, cliffs, fords, theme, bridgeKind, hgt, mesas, extra);
+  return {
+    paint(g, X0, Y0, w, h, ox = 0, oy = 0, K = 1) {
+      const img = g.createImageData(w * K, h * K);
+      px.pixels(img.data, X0, Y0, w, h, K);
+      g.putImageData(img, ox * K, oy * K);
+      sc.decorate(g, X0, Y0, w, h, ox, oy, K);
+    },
+    decorate: sc.decorate, rocks: sc.rocks, trees: sc.trees, low: sc.low, stamps: sc.stamps,
+    args: [terr, seed, roads, cliffs, fords, theme, hgt, mesas, pxExtra],
+  };
+}
 // V7 low growth, painted into the ground in world pixels (seen from the camera, a round thing on the ground is a 2:1
 // ellipse, as a low shrub or tuft seen from 30 degrees up). The light is from the upper left (in the world: from -x, -y
 // turned by the view, near enough up the screen); each piece's look from its own draw q, so every tile paints it the same.
@@ -3144,8 +3157,7 @@ function makeGround(painter, legacy, baked) {
     return true;
   }
   if (pool) {
-    const wArgs = painter.args[8] && painter.args[8].fenGround ? painter.args.slice(0, 8).concat([{ ...painter.args[8], pack: false }]) : painter.args;
-    for (const w of pool.workers) w.postMessage({ init: true, gen, MAP, args: wArgs });
+    for (const w of pool.workers) w.postMessage({ init: true, gen, MAP, args: painter.args });
     pool.onTile = (m) => {
       if (m.gen !== gen) return;
       if (m.pv) {
@@ -3453,7 +3465,7 @@ function newGround(g, legacy) {
   const hm = GK > 1 && GroundSheetsHD.ok() ? GroundSheetsHD.manifest : null, hb = hm && hm.maps && hm.maps[id];
   const bakedHD = hb && hb.key === groundKey(g) && hm.k === GK ? { dir: 'grounds-hd/' + id + '/', q: '?k=' + hb.key + '.' + hm.code, patched: !!hm.patched, dressed: !!hb.dressed, shadows: !!hm.shadows, etc: !!hb.etc, k: hm.k } : null;
   const baked = baked0 || bakedHD;
-  const painter = groundPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), mapExtra(g.mapId));
+  const painter = makeMapPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), g.mapId);
   // (V5: its scree tile is in the artwork fetched only for its map: the ground made again once it is in, unless baked)
   if (typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(g.mapId) && !tpackV6ArtReady()) tpackV6Load().then(() => {
     if (MAPS[id].fenGround || typeof G === 'undefined' || G !== g || !g.ground || g.ground.v6re) return;
@@ -4813,7 +4825,7 @@ function spanRuin(s) {
   const g = c.getContext('2d');
   const terr = G.terr.slice();
   for (const k of s.cells) terr[k] = 4;
-  const painter = (bridges) => groundPainter(terr, groundSeed(G), G.road, bridges, G.cliff, G.ford, mapTheme(G.mapId), m.bridge, G.hgt, mesaTops(G.mapId), mapExtra(G.mapId));
+  const painter = (bridges) => makeMapPainter(terr, groundSeed(G), G.road, bridges, G.cliff, G.ford, mapTheme(G.mapId), m.bridge, G.hgt, mesaTops(G.mapId), G.mapId);
   g.save();
   g.beginPath();
   for (const k of s.cells) g.rect(cellX(k) * CELL - X0 - M, cellY(k) * CELL - Y0 - M, CELL + 2 * M, CELL + 2 * M);

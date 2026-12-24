@@ -252,9 +252,9 @@ function tpackFenFoliage(c, dull) {
     if (d[p + 3] < 8) continue;
     const r = d[p], gg = d[p + 1], b = d[p + 2], l = r * 0.3 + gg * 0.59 + b * 0.11;
     if (l < 8) continue;
-    if (gg < r * 0.92) { d[p] = r * 0.78; d[p + 1] = gg * 0.8; d[p + 2] = b * 0.82; continue; }
-    const lit = Math.min(1, Math.max(0, (l - 75) / 100)), sat = dull ? 0.34 : 0.5, k = (dull ? 0.62 : 0.66) + 0.12 * lit;
-    const R = (l + (r - l) * sat) * (dull ? 1.04 : 0.98), G2 = (l + (gg - l) * sat) * (dull ? 0.84 : 0.88), B = (l + (b - l) * sat) * 0.7;
+    if (gg < r * 0.92) { d[p] = r * 0.86; d[p + 1] = gg * 0.88; d[p + 2] = b * 0.9; continue; }
+    const lit = Math.min(1, Math.max(0, (l - 75) / 100)), sat = dull ? 0.34 : 0.48, k = (dull ? 0.74 : 0.79) + 0.14 * lit;
+    const R = (l + (r - l) * sat) * (dull ? 1.04 : 0.98), G2 = (l + (gg - l) * sat) * (dull ? 0.85 : 0.89), B = (l + (b - l) * sat) * 0.72;
     d[p] = Math.min(255, R * k); d[p + 1] = Math.min(255, G2 * k); d[p + 2] = Math.min(255, B * k);
   }
   g.putImageData(id, 0, 0);
@@ -272,7 +272,7 @@ function tpackFenDead(burnt) {
     if (d[p + 3] < 8) continue;
     const l = d[p] * 0.3 + d[p + 1] * 0.59 + d[p + 2] * 0.11;
     const t = Math.min(1, l / 90);
-    d[p] = Math.min(255, 36 + t * 44); d[p + 1] = Math.min(255, 34 + t * 38); d[p + 2] = Math.min(255, 29 + t * 28);
+    d[p] = Math.min(255, 44 + t * 50); d[p + 1] = Math.min(255, 42 + t * 44); d[p + 2] = Math.min(255, 36 + t * 34);
   }
   g.putImageData(id, 0, 0);
   if (src._k) c._k = src._k;
@@ -671,11 +671,41 @@ function tpackV10Layout(gem, cx, cy) {
 }
 // How many pieces stage lv keeps of n (at least 1).
 const tpackV10Kept = (n, lv) => Math.max(1, Math.round(n * V10_KEEP[lv]));
-let v10Shadow = null;
+let v10Shadow = null, v10FenGlow = null;
+// Fen gems (MAPS `fenGround`): V10's small saturated gems fade into Heron Fen's night and mist. On fen maps only (cached
+// under `:f`), lift crystal luminance/pale speculars and add a soft cool glow underneath so gem fields read at normal zoom.
+function tpackFenGemFinish(c, g, L, keep) {
+  const id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+  for (let p = 0; p < d.length; p += 4) {
+    if (d[p + 3] < 24) continue;
+    const r = d[p], gg = d[p + 1], b = d[p + 2], mx = Math.max(r, gg, b);
+    // Keep the dark ground shadow (low alpha/very dark) untouched; lift gem crystal pixels toward bright luminous facets.
+    if (d[p + 3] < 160 && mx < 40) continue;
+    const l = r * 0.3 + gg * 0.59 + b * 0.11, peak = Math.max(0, (l - 95) / 140);
+    // Pull dark/saturated crystal facets up strongly toward pale luminous tints so they cut through night grading and mist.
+    d[p] = Math.min(255, 86 + r * 0.72 + peak * 60);
+    d[p + 1] = Math.min(255, 90 + gg * 0.72 + peak * 62);
+    d[p + 2] = Math.min(255, 106 + b * 0.74 + peak * 66);
+  }
+  g.putImageData(id, 0, 0);
+  if (!v10FenGlow) {
+    v10FenGlow = mkCanvas(48, 32);
+    const sg = v10FenGlow.getContext('2d'), gr = sg.createRadialGradient(24, 16, 0, 24, 16, 22);
+    gr.addColorStop(0, 'rgba(218,228,255,0.48)');
+    gr.addColorStop(0.5, 'rgba(195,212,255,0.22)');
+    gr.addColorStop(1, 'rgba(180,200,255,0)');
+    sg.fillStyle = gr; sg.fillRect(0, 0, 48, 32);
+  }
+  g.save();
+  g.globalCompositeOperation = 'destination-over';
+  for (const [, x, y, rank, w] of L) if (rank < keep) g.drawImage(v10FenGlow, x - w * 0.85, y - w * 0.65, w * 1.7, w * 1.15);
+  g.restore();
+}
 function tpackV10Cell(gem, lv, cx, cy) {
   if (V10_V11) return tpackV10Cell11(gem, lv, cx, cy);
   if (!V10ART) { tpackV10Load(); return null; }
-  const key = (gem ? 'g' : 'o') + cx + ',' + cy + ':' + lv + (V10_P3 ? ':3:' + V10_GEM3 : '');
+  const fen = !!(gem && TPACK_FEN);
+  const key = (gem ? 'g' : 'o') + cx + ',' + cy + ':' + lv + (V10_P3 ? ':3:' + V10_GEM3 : '') + (fen ? ':f' : '');
   let s = v10Cache.get(key);
   const now = performance.now();
   if (Math.abs(now - v10Frame.t) > 12) { v10Peak = Math.max(v10Peak * 0.999, v10Frame.n || 0); v10Frame = { t: now, ms: 0, id: (v10Frame.id || 0) + 1, n: 0 }; }
@@ -685,9 +715,10 @@ function tpackV10Cell(gem, lv, cx, cy) {
   const kt = typeof HD !== 'undefined' && HD.on ? HD.K : 1, c = mkCanvas(V10_TILE.w * kt, V10_TILE.h * kt), g = c.getContext('2d');
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.scale(kt, kt); g.translate(-V10_TILE.ox, -V10_TILE.oy);
   if (!v10Shadow) { v10Shadow = mkCanvas(32, 16); const sg = v10Shadow.getContext('2d'), gr = sg.createRadialGradient(16, 8, 0, 16, 8, 15); gr.addColorStop(0, 'rgba(14,16,4,0.5)'); gr.addColorStop(0.6, 'rgba(14,16,4,0.26)'); gr.addColorStop(1, 'rgba(14,16,4,0)'); sg.setTransform(1, 0, 0, 0.5, 0, 4); sg.fillStyle = gr; sg.fillRect(0, 0, 32, 32); }
-  for (const [i, x, y, rank, w] of L) if (rank < keep) g.drawImage(v10Shadow, x - w * 0.42 + w * 0.12, y - w * 0.16 + w * 0.06, w * 0.95, w * 0.42);   // (shadows first, a touch down and right)
-  const sc = gem ? V10_SC.gem : V10_SC.gold;
+  if (!fen) for (const [i, x, y, rank, w] of L) if (rank < keep) g.drawImage(v10Shadow, x - w * 0.42 + w * 0.12, y - w * 0.16 + w * 0.06, w * 0.95, w * 0.42);   // (shadows first, a touch down and right)
+  const sc = gem ? V10_SC.gem * (fen ? 1.15 : 1) : V10_SC.gold;
   for (const [i, x, y, rank, , vs] of L) if (rank < keep) { const [sx, w, h, ox, oy] = T.items[i], k = sc * (vs || 1); g.drawImage(V10ART.img, sx, 0, w, h, x + ox * k, y + oy * k, w / 4 * k, h / 4 * k); }
+  if (fen) tpackFenGemFinish(c, g, L, keep);
   c._k = kt;
   s = { img: c, ox: V10_TILE.ox, oy: V10_TILE.oy, pic: true };
   s.used = v10Frame.id; v10Frame.n++; v10Cache.set(key, s); v10Bytes += c.width * c.height * 4;
@@ -718,14 +749,15 @@ function tpackV10NewFrame() {
 }
 const v10KT = () => { const K = typeof HD !== 'undefined' && HD.on ? HD.K : 1; return [K, 1, 0.5].filter((k) => k <= K)[Math.min(v10Tier, K > 1 ? 2 : 1)]; };
 const v10TileBytes = (kt) => Math.round(V10_TILE.w * kt) * Math.round(V10_TILE.h * kt) * 4;
-function v10Make(gem, lv, cx, cy, kt) {
+function v10Make(gem, lv, cx, cy, kt, fen) {
   const T = V10ART.t, L = tpackV10Layout(gem, cx, cy), keep = tpackV10Kept(L.length, lv);
   const c = mkCanvas(Math.max(1, Math.round(V10_TILE.w * kt)), Math.max(1, Math.round(V10_TILE.h * kt))), g = c.getContext('2d');
   g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.scale(c.width / V10_TILE.w, c.height / V10_TILE.h); g.translate(-V10_TILE.ox, -V10_TILE.oy);
   if (!v10Shadow) { v10Shadow = mkCanvas(32, 16); const sg = v10Shadow.getContext('2d'), gr = sg.createRadialGradient(16, 8, 0, 16, 8, 15); gr.addColorStop(0, 'rgba(14,16,4,0.5)'); gr.addColorStop(0.6, 'rgba(14,16,4,0.26)'); gr.addColorStop(1, 'rgba(14,16,4,0)'); sg.setTransform(1, 0, 0, 0.5, 0, 4); sg.fillStyle = gr; sg.fillRect(0, 0, 32, 32); }
-  for (const [i, x, y, rank, w] of L) if (rank < keep) g.drawImage(v10Shadow, x - w * 0.42 + w * 0.12, y - w * 0.16 + w * 0.06, w * 0.95, w * 0.42);
-  const sc = gem ? V10_SC.gem : V10_SC.gold;
+  if (!(gem && fen)) for (const [i, x, y, rank, w] of L) if (rank < keep) g.drawImage(v10Shadow, x - w * 0.42 + w * 0.12, y - w * 0.16 + w * 0.06, w * 0.95, w * 0.42);
+  const sc = gem ? V10_SC.gem * (fen ? 1.15 : 1) : V10_SC.gold;
   for (const [i, x, y, rank, , vs] of L) if (rank < keep) { const [sx, w, h, ox, oy] = T.items[i], k = sc * (vs || 1); g.drawImage(V10ART.img, sx, 0, w, h, x + ox * k, y + oy * k, w / 4 * k, h / 4 * k); }
+  if (gem && fen) tpackFenGemFinish(c, g, L, keep);
   c._k = c.width / V10_TILE.w;
   v10Stats.built++;
   return { img: c, ox: V10_TILE.ox, oy: V10_TILE.oy, pic: true, used: -1 };
@@ -742,19 +774,20 @@ function v10Put(key, s) {
 function tpackV10Cell11(gem, lv, cx, cy) {
   if (!V10ART) { tpackV10Load(); return null; }
   if (!v10Marked && Math.abs(performance.now() - v10Frame.t) > 12) tpackV10NewFrame();   // (no draw loop marking frames: a test)
-  const kt = v10KT(), base = (gem ? 'g' : 'o') + cx + ',' + cy + ':', key = base + lv + ':' + kt;
+  const fen = !!(gem && TPACK_FEN), fTag = fen ? ':f' : '';
+  const kt = v10KT(), base = (gem ? 'g' : 'o') + cx + ',' + cy + ':', key = base + lv + ':' + kt + fTag;
   let s = v10Cache.get(key);
   if (s) { v10Cache.delete(key); v10Cache.set(key, s); if (s.used !== v10Frame.id) v10Frame.n++; s.used = v10Frame.id; return s; }
   if (v10Frame.ms > V10_MS) {   // over this frame's making time: the same cell at another stage or resolution stands in, else a shared tile of its kind
     v10Frame.n++;   // (it is still wanted: counted, so the tier knows)
-    for (const l of [lv, lv + 1, lv - 1, lv + 2, lv - 2, lv + 3, lv - 3]) for (const k2 of [kt, 2, 1, 0.5]) { const o = v10Cache.get(base + l + ':' + k2); if (o) { v10Stats.stand++; o.used = v10Frame.id; return o; } }
-    const gk = (gem ? 'g' : 'o') + lv + ':' + kt;
-    let gt = v10Generic.get(gk); if (!gt) v10Generic.set(gk, gt = v10Make(gem, lv, 7 + lv, 11, kt));
+    for (const l of [lv, lv + 1, lv - 1, lv + 2, lv - 2, lv + 3, lv - 3]) for (const k2 of [kt, 2, 1, 0.5]) { const o = v10Cache.get(base + l + ':' + k2 + fTag); if (o) { v10Stats.stand++; o.used = v10Frame.id; return o; } }
+    const gk = (gem ? 'g' : 'o') + lv + ':' + kt + fTag;
+    let gt = v10Generic.get(gk); if (!gt) v10Generic.set(gk, gt = v10Make(gem, lv, 7 + lv, 11, kt, fen));
     v10Stats.generic++;
     return gt;
   }
   const t0 = performance.now();
-  s = v10Make(gem, lv, cx, cy, kt); s.used = v10Frame.id; v10Frame.n++;
+  s = v10Make(gem, lv, cx, cy, kt, fen); s.used = v10Frame.id; v10Frame.n++;
   v10Put(key, s);
   v10Frame.ms += performance.now() - t0;
   return s;
@@ -763,6 +796,7 @@ function tpackV10Cell11(gem, lv, cx, cy) {
 // a few ms at a time, every ore cell at its stage, up to the ceiling.
 function tpackV10Prebuild(g) {
   if (!V10_V11 || !g || typeof tpackV10For !== 'function' || !tpackV10For(g.mapId)) return;
+  const fenMap = tpackFenFor(g.mapId);
   v10Pre = { g, done: false }; v10Generic.clear();
   const run = () => {
     if (v10Pre.g !== g) return;
@@ -770,9 +804,9 @@ function tpackV10Prebuild(g) {
     if (!v10Pre.cells) { v10Pre.cells = []; for (let c = 0; c < g.ore.length; c++) if (g.ore[c] > 0) v10Pre.cells.push(c); v10Pre.i = 0; }
     const t0 = performance.now(), kt = v10KT();
     while (v10Pre.i < v10Pre.cells.length && performance.now() - t0 < 8) {
-      const c = v10Pre.cells[v10Pre.i++], o = g.ore[c], lv = o >= 190 ? 3 : o >= 120 ? 2 : o >= 60 ? 1 : 0, gem = !!g.gem[c], cx = c % MAP, cy = Math.floor(c / MAP), key = (gem ? 'g' : 'o') + cx + ',' + cy + ':' + lv + ':' + kt;
+      const c = v10Pre.cells[v10Pre.i++], o = g.ore[c], lv = o >= 190 ? 3 : o >= 120 ? 2 : o >= 60 ? 1 : 0, gem = !!g.gem[c], fen = !!(gem && fenMap), cx = c % MAP, cy = Math.floor(c / MAP), key = (gem ? 'g' : 'o') + cx + ',' + cy + ':' + lv + ':' + kt + (fen ? ':f' : '');
       if (v10Bytes + v10TileBytes(kt) > V10_CEIL * 0.8) { v10Pre.i = v10Pre.cells.length; break; }
-      if (!v10Cache.has(key)) v10Put(key, v10Make(gem, lv, cx, cy, kt));
+      if (!v10Cache.has(key)) v10Put(key, v10Make(gem, lv, cx, cy, kt, fen));
     }
     if (v10Pre.i < v10Pre.cells.length) setTimeout(run, 0); else v10Pre.done = true;
   };
