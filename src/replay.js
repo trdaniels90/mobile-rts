@@ -3,9 +3,9 @@
 // the player keeps it from the debrief (Save replay) or it is dropped; kept ones are on a public Replays page.
 //
 // A replay is the battle as a spectator sees it: NetCore snapshots of the whole map (a peer with `all`), 5 a second,
-// as gzipped lines of JSON (.rhr): a header ({ k: 'rh-replay', v, mode, map, seed, sides, t0 }), the snapshots
+// as gzipped lines of JSON (.rhr): a header ({ k: 'rh-replay', v, mode, map, seed, land, sides, t0 }), the snapshots
 // ({ k: 's', t, ... }) and { k: 'end', over } when the battle ended. Played back, a battle is made from the header (the
-// map from its seed, as an online guest's copy is) and the snapshots are fed to it as a guest's are (net.js
+// map from its land's seed, as an online guest's copy is) and the snapshots are fed to it as a guest's are (net.js
 // replayApply), against a clock with pause, speed and seeking.
 // Who records: a skirmish (here, in step with the battle: tick), a phone hosting phone to phone (net.js hostTick, a peer
 // with every = 2), and the game server for its battles (server.js: the phones ask it to keep one, { k: 'savereplay' }).
@@ -170,7 +170,7 @@ const Replay = (() => {
     stop(); kept = null;
     if (!CAN || !G) return;
     try {
-      const info = { mode, map: G.mapId, seed: G.seed, sides: sidesNow() };
+      const info = { mode, map: G.mapId, seed: battleSeedOf(G), land: G.seed, sides: sidesNow() };
       const T0 = Math.round(G.t * 100) / 100;
       rec = { z: gzOpen(), parts: [], g: G, own, next: G.t, T0, k: 0, nextChunk: T0 + CHUNK_S, info, buf: [], size: 0, bytes: 0, snaps: 0, ms: 0 };
       rec.P = newPeer(null);

@@ -660,7 +660,7 @@
     Debrief.close();
     endPlace();
     Net.hookHost();
-    newWorld(o.faction, o.diff || 'normal', o.seed, o.me, true, o.map, o.sides);
+    newWorld(o.faction, o.diff || 'normal', o.seed, o.me, true, o.map, o.sides, false, o.land);   // (land: a saved battle's own, from the game server)
     // A spectator (net.js begin, spec): the whole map, no controls, nothing reported.
     if (o.spec) { G.spectate = true; G.mapViewUsed = true; G.seen = new Uint8Array(NCELLS).fill(1); for (const f of G.fog) f.fill(1); }
     // A co-op with a computer teammate (sides[i].mate) is unranked: the board is for players only.
@@ -695,7 +695,7 @@
     Debrief.close();
     endPlace();
     const sides = (h.sides || []).map((x) => ({ faction: x.faction === 'soviets' ? 'soviets' : 'allies', ally: x.ally ? 1 : 0, ai: false, name: x.name || (x.ai ? 'Computer' : null) }));
-    newWorld(sides[0] ? sides[0].faction : 'allies', 'normal', h.seed, 0, true, h.map, sides.length >= 2 ? sides : null);
+    newWorld(sides[0] ? sides[0].faction : 'allies', 'normal', h.seed, 0, true, h.map, sides.length >= 2 ? sides : null, false, h.land !== undefined ? h.land : h.seed);   // (a replay from before maps had a `layoutSeed`: one seed for both)
     online = null;
     G.remote = true; Net.clearCopy();
     G.spectate = true; G.mapViewUsed = true; G.weather = null; G.clearSky = true;

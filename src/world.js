@@ -39,9 +39,12 @@ const BUILT_START = (() => {
   const q = (typeof location !== 'undefined' && location.search) || '';
   return /[?&]start=built\b/.test(q) || (typeof location !== 'undefined' && location.protocol === 'file:' && !/[?&]start=mcv\b/.test(q));
 })();
-function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId = DEFAULT_MAP, sides = null, empty = false) {
-  seed = seed || (Math.random() * 1e9) | 0;
+function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId = DEFAULT_MAP, sides = null, empty = false, landSeed = undefined) {
+  const battleSeed = seed || (Math.random() * 1e9) | 0;
   mapId = validMap(mapId);
+  // G.seed is what the land is made and painted from: the map's own `layoutSeed` if it has one (the same land every battle), else the
+  // battle's seed. landSeed: a replay's or a saved online battle's own land. G.battleSeed picks the start positions, the wind and storms.
+  seed = landSeed !== undefined ? landSeed : MAPS[mapId].layoutSeed !== undefined ? MAPS[mapId].layoutSeed : battleSeed;
   setMapSize(mapSize(mapId));
   const enemyFaction = playerFaction === 'allies' ? 'soviets' : 'allies';
   if (!sides) {
@@ -61,7 +64,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   const fogFor = new Map();
   const fog = teams.map((t) => fogFor.get(t.ally) || fogFor.set(t.ally, new Uint8Array(NCELLS)).get(t.ally));
   G = {
-    t: 0, seed, mapId, diff: DIFFICULTY[diffKey], diffKey, nextId: 1,
+    t: 0, seed, battleSeed, mapId, diff: DIFFICULTY[diffKey], diffKey, nextId: 1,
     entities: [], byId: new Map(), effects: [], projectiles: [], pathQueue: [], groups: [], aftermath: [],   // (aftermath.js: what fights leave lying for a while)
     terr: new Uint8Array(NCELLS), block: new Uint8Array(NCELLS), bld: new Int32Array(NCELLS), resv: new Uint8Array(NCELLS),
     ore: new Uint16Array(NCELLS), oreMinedT: new Float32Array(NCELLS).fill(-1e9), gem: new Uint8Array(NCELLS), oreRich: teams.length > 2 ? TEAM_ORE_RICH : 1, fog, me, seen: fog[me] || fog[0], shroudDirty: true, oreFields: [],
@@ -75,7 +78,7 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   // Start positions: a random one for side 0, and for the enemy a random one from the other half of
   // the list (across the lakes or the river), so the two bases never start on the same side. In a
   // team game (2 v 2, 3 v 3, co-op) each alliance gets its own half, one position each, none shared.
-  const sr = rng(Math.imul(seed ^ 0x2545f491, 0x9e3779b1) ^ (seed >>> 7)); sr(); sr();
+  const sr = rng(Math.imul(battleSeed ^ 0x2545f491, 0x9e3779b1) ^ (battleSeed >>> 7)); sr(); sr();
   G.spawns = spawnPoints(mapId);
   const nh = G.spawns.length / 2;
   if (teams.length === 2 && teams[0].ally !== teams[1].ally) {
@@ -136,6 +139,8 @@ function newWorld(playerFaction, diffKey, seed, me = PLAYER, pvp = false, mapId 
   if (typeof genWorld === 'function') genWorld();   // (rank.js: General Rank strikes, the prototype's abandoned vehicles)
   return G;
 }
+// The battle's own seed (a game saved before it was kept apart from the land's had one seed for both).
+const battleSeedOf = (g) => (g.battleSeed !== undefined ? g.battleSeed : g.seed);
 // Which side this device shows. Switching it redraws the map from that side's view.
 function setViewer(side) {
   G.me = side; G.seen = G.fog[side]; G.shroudDirty = true;
@@ -163,14 +168,14 @@ function makeTeam(id, faction, isAI) {
 }
 
 // ---------------------------------------------------------------------------
-// Map "bridge" (A Bridge Too Far, see maps.js): a fixed layout after the classic "A Path Beyond", with random dressing
+// Map "bridge" (A Bridge Too Far, see maps.js): after the classic "A Path Beyond", its dressing made from one fixed seed
 // ---------------------------------------------------------------------------
 // Two long lakes cross the middle of the island from corner to corner. Armies can go over the
 // land gap in the centre (the main road), over a bridge across either lake, or around the far
 // ends of the lakes. Each side of the lakes has four start positions (a corner, one by each
 // bridge and one forward on the main road), each with its own ore; the ones nobody starts on
 // are free expansions. More ore lies on the lake shores between the crossings, with a rare gem
-// field on each side. Shorelines, woods and rocks vary per game. The map is point-symmetric,
+// field on each side. Shorelines, woods and rocks come from the map's `layoutSeed`, the same every battle. The map is point-symmetric,
 // so both sides are equal.
 //
 // Layout coordinates: t runs along the lakes (map diagonal x = y), d runs across them (d > 0 is
@@ -8822,7 +8827,7 @@ function stuckWatch() {
 // turret trails a plume and burning buildings lean over. Looks only.
 const WIND = 30, WIND_SPELL = 50;   // px/s at its steady strength; seconds between changes of direction
 function windDirection(n) {   // the nth spell's direction: a fixed random angle per seed and spell
-  let x = ((G.seed ^ 0x6c8e9cf5) + Math.imul(n + 1, 0x85ebca6b)) | 0;
+  let x = ((battleSeedOf(G) ^ 0x6c8e9cf5) + Math.imul(n + 1, 0x85ebca6b)) | 0;
   x = Math.imul(x ^ (x >>> 15), 0x2c1b3c6d); x = Math.imul(x ^ (x >>> 12), 0x297a2d39); x ^= x >>> 15;
   return ((x >>> 0) / 4294967296) * Math.PI * 2;
 }
@@ -8928,9 +8933,9 @@ function stormLevel(t) {
   if (!G) return 0;
   if (MAPS[validMap(G.mapId)].lightning === false) return 0;   // (Heron Fen: a soft rain, no storms)
   if (G.clearSky || NO_WEATHER) return 0;   // (no storms in any battle, as no rain or snow; newWorld)
-  if (!stormPlan || stormPlan.seed !== G.seed) {
-    const h = Math.imul((G.seed | 0) ^ 0x2f6b1d3a, 0x9e3779b1), r = rng(h ^ (h >>> 15));
-    stormPlan = { seed: G.seed, r, list: [], end: 0 };
+  if (!stormPlan || stormPlan.seed !== battleSeedOf(G)) {
+    const h = Math.imul((battleSeedOf(G) | 0) ^ 0x2f6b1d3a, 0x9e3779b1), r = rng(h ^ (h >>> 15));
+    stormPlan = { seed: battleSeedOf(G), r, list: [], end: 0 };
   }
   const P = stormPlan, span = (a) => a[0] + P.r() * (a[1] - a[0]);
   while (P.end <= t) { const st = P.end + span(P.list.length ? STORM_GAP : STORM_FIRST), len = span(STORM_LEN); P.list.push([st, len]); P.end = st + len; }
@@ -8946,7 +8951,7 @@ function stormStrikes(dt) {
   if (G.t - t0 >= 2) return;
   for (let s = Math.floor(t0); s <= Math.floor(G.t); s++) {
     if (stormLevel(s) < 0.6) continue;
-    let h = Math.imul((G.seed | 0) ^ 0x6a09e667, 0x2c1b3c6d) + Math.imul(s, 0x297a2d39);
+    let h = Math.imul((battleSeedOf(G) | 0) ^ 0x6a09e667, 0x2c1b3c6d) + Math.imul(s, 0x297a2d39);
     const r = rng(h ^ (h >>> 15)); r();
     const at = r();
     if (r() < STORM_BOLT_P && s + at > t0 && s + at <= G.t) boltStrike();

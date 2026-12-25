@@ -26,7 +26,7 @@
 //   (create and join also carry pids: the player's ids, a signed-in account's and the phone's, for finding their saves)
 //   server -> phone: { k: 'room', code, lead } | { k: 'err', why: 'none' | 'full' | 'version' | 'busy' }
 //                    { k: 'lobby', faction, map, mode, diff, host, guest, slots, mine, ready }
-//                    { k: 'start', seed, faction, match, map, side, sides, mode, diff }
+//                    { k: 'start', seed, land, faction, match, map, side, sides, mode, diff }
 //                    { k: 'saves', list } | { k: 'saved', by } (the battle was saved and the room closes) | { k: 'err', why: 'save' }
 //                    { k: 'replay', ok } (the battle's replay was kept, or could not be)
 //                    { k: 'boot', prog } (each slot's loading, 0-100, null for the computer) | { k: 'run' } (everyone has loaded: play)
@@ -359,7 +359,7 @@ function start(R) {
       unloadSave(R); sendLobby(R);
       return;
     }
-    seed = R.G.seed; match = rs.match || match;
+    seed = R.G.battleSeed !== undefined ? R.G.battleSeed : R.G.seed; match = rs.match || match;
     R.G.teams.forEach((t, i) => {
       const x = sides[i];
       if (x.ai) { t.isAI = true; t.auto = true; } else { if (t.isAI) t.auto = false; t.isAI = false; t.name = x.name; }
@@ -391,10 +391,10 @@ function start(R) {
   const pub = sides.map(({ faction, ally, ai, mate, name }) => ({ faction, ally, ai, mate, name }));
   // Spectators: the whole map, no side of their own (side 0's view of the rules, which is all a snapshot needs). R.specStart
   // is kept for spectators who come in after the start (specLate).
-  R.specStart = JSON.stringify({ k: 'start', seed, faction: sides[0].faction, match, map: R.map, side: 0, sides: pub, mode: R.mode, diff, pace: R.G.pace || 'control', drop: R.G.drop || '32', spec: true });
+  R.specStart = JSON.stringify({ k: 'start', seed, land: R.G.seed, faction: sides[0].faction, match, map: R.map, side: 0, sides: pub, mode: R.mode, diff, pace: R.G.pace || 'control', drop: R.G.drop || '32', spec: true });
   for (const s of R.specs) { s.peer = specPeer(R); send(s.ws, R.specStart); }
   recStart(R, seed, pub.map((x) => Object.assign({}, x, { diff: x.ai ? diff : undefined })));
-  R.seats.forEach((s) => send(s.ws, { k: 'start', seed, faction: sides[0].faction, match, map: R.map, side: s.side, sides: pub, mode: R.mode, diff,
+  R.seats.forEach((s) => send(s.ws, { k: 'start', seed, land: R.G.seed, faction: sides[0].faction, match, map: R.map, side: s.side, sides: pub, mode: R.mode, diff,
     pace: R.G.pace || 'control', drop: R.G.drop || '32', save: R.saveId, resume: rs ? Math.round(R.G.t) : undefined }));
   // A continued battle: its scorch marks, craters and wrecks, for the phones to put on their ground again.
   // (R3, dynamic fog: each side gets the marks it had been sent (a bit per alliance on each, netcore); the others wait for it in its
@@ -459,7 +459,7 @@ function backToLobby(R) {
 // 2026-12-03). Each chunk is its own gzip with a header and a whole first snapshot; R.rec.parts holds the finished ones.
 const CHUNK_S = 60;
 function recPeer(R) { const P = R.NetCore.peer(0, true); P.watch = true; P.all = true; P.times = true; return P; }
-function recHead(R) { const r = R.rec; return JSON.stringify(Object.assign({ k: 'rh-replay', v: VERSION, mode: R.mode, map: R.map, seed: r.seed, sides: r.sides, t0: Math.round(R.G.t * 100) / 100, T0: r.T0, chunk: r.k, cs: CHUNK_S })); }
+function recHead(R) { const r = R.rec; return JSON.stringify(Object.assign({ k: 'rh-replay', v: VERSION, mode: R.mode, map: R.map, seed: r.seed, land: R.G.seed, sides: r.sides, t0: Math.round(R.G.t * 100) / 100, T0: r.T0, chunk: r.k, cs: CHUNK_S })); }
 function recOpen(R) {
   const r = R.rec, gz = zlib.createGzip(), bufs = [];
   gz.on('data', (c) => bufs.push(c));

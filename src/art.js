@@ -3506,9 +3506,8 @@ function newGround(g, legacy) {
   const baked0 = GK === 1 && bm && bm.key === groundKey(g) ? { dir: 'grounds/' + id + '/', q: '?k=' + bm.key + (man.code ? '.' + man.code : ''), patched: !!man.patched, dressed: !!bm.dressed, etc: !!bm.etc } : null;
   const hm = GK > 1 && GroundSheetsHD.ok() ? GroundSheetsHD.manifest : null, hb = hm && hm.maps && hm.maps[id];
   const bakedHD = hb && hb.key === groundKey(g) && hm.k === GK ? { dir: 'grounds-hd/' + id + '/', q: '?k=' + hb.key + '.' + hm.code, patched: !!hm.patched, dressed: !!hb.dressed, shadows: !!hm.shadows, etc: !!hb.etc, k: hm.k } : null;
-  const baked = baked0 || bakedHD;
   if (buildingMenuGround && id === 'bridge') g.menuPreview = true;
-  const preview = g.menuPreview;
+  const preview = g.menuPreview, baked = preview ? null : baked0 || bakedHD;   // (the hidden menu world never fetches the baked sheets)
   const painter = makeMapPainter(g.terr, groundSeed(g), g.road, g.bridges, g.cliff, g.ford, mapTheme(g.mapId), MAPS[id].bridge, g.hgt, mesaTops(g.mapId), g.mapId, preview);
   // (V5: its scree tile is in the artwork fetched only for its map: the ground made again once it is in, unless baked)
   if (!preview && typeof tpackV6ArtFor === 'function' && tpackV6ArtFor(g.mapId) && !tpackV6ArtReady()) tpackV6Load().then(() => {

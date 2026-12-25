@@ -17,9 +17,9 @@ const { chromium } = require('playwright');
   await p.goto('file://' + root + '/index.html'); await p.waitForTimeout(800);
   const out = await p.evaluate((seeds) => {
     const res = [];
-    for (const id of Object.keys(MAPS)) for (let si = 0; si < (MAPS[id].rows ? 1 : seeds); si++) {
+    for (const id of Object.keys(MAPS)) for (let si = 0; si < (mapFixed(id) ? 1 : seeds); si++) {
       newWorld('allies', 'normal', 1000 + si * 7919, 0, false, id);
-      const N = MAP, free = (c) => !G.block[c], r = { map: id, seed: MAPS[id].rows ? null : G.seed, size: N, problems: [], notes: [] };
+      const N = MAP, free = (c) => !G.block[c], r = { map: id, seed: mapFixed(id) ? null : G.seed, size: N, problems: [], notes: [] };
       const X = (c) => c % N, Y = (c) => (c / N) | 0, at = (x, y) => y * N + x, inM = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
       const step = (a, bc, ok) => { const ax = X(a), ay = Y(a), bx = X(bc), by = Y(bc); return !(ax !== bx && ay !== by) || ok(at(bx, ay)) || ok(at(ax, by)); };
       const regions = (ok) => {   // region number per open cell (0: blocked)

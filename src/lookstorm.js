@@ -13,7 +13,7 @@
 const STORM_DARK = 0.55, STORM_FLASH = 0.5, STORM_SKY_GAP = [4, 10];
 const lookStorm = (() => {
   const S = { clock: 0, last: 0, seed: null, nextSky: 0, flashAt: -9, flashK: 1, seen: new WeakSet() };
-  function reset() { S.seed = G.seed; S.clock = 0; S.rnd = Math.random; S.seen = new WeakSet(); }
+  function reset() { S.seed = battleSeedOf(G); S.clock = 0; S.rnd = Math.random; S.seen = new WeakSet(); }
   // How strong the storm is now, 0 to 1: the battle's (world.js), or the recorder's by hand.
   function level() {
     if (!S.manual) return stormLevel(G.t);
@@ -23,7 +23,7 @@ const lookStorm = (() => {
   function tick(paused) {
     const now = performance.now(), dt = Math.min(0.1, (now - S.last) / 1000 || 0);
     S.last = now;
-    if (S.seed !== G.seed) reset();
+    if (S.seed !== battleSeedOf(G)) reset();
     if (!paused && !S.manual) S.clock += dt;   // (this phone's clock: only for the sheet lightning's timing)
     return dt;
   }
@@ -85,7 +85,7 @@ const lookStorm = (() => {
     g.restore();
   }
   // For recorders: the storm's clock set by hand (u seconds into a 95 s storm), and a sky flash on the next frame.
-  function at(u) { if (S.seed !== G.seed) reset(); S.manual = true; S.clock = u; }
+  function at(u) { if (S.seed !== battleSeedOf(G)) reset(); S.manual = true; S.clock = u; }
   function strike() { S.want = true; }
   return { weather, dark, flash, at, strike, level: () => S.s || 0 };
 })();

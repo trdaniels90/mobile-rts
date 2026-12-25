@@ -1,4 +1,4 @@
-// Bakes the ground of the fixed maps (those traced from a design, `rows` in MAPS) into pictures, so the game shows
+// Bakes the ground of the fixed maps (those traced from a design, `rows` in MAPS, or made from a `layoutSeed`) into pictures, so the game shows
 // them instead of painting the ground while you play (art.js GroundSheets, makeGround): grounds/<map>/<i>.webp, the
 // ground in GROUND_SHEET squares row by row (bridges and scenery included, no marks of battle), grounds/<map>/preview.webp
 // at a quarter size (the stand-in while a sheet loads), and grounds/manifest.json. The tall crags' shadows (look.js
@@ -39,7 +39,7 @@ const ONLY = process.env.ONLY || '', outDir = process.env.OUT || path.join(root,
     // The ground dressing is baked in where it is the same in every battle (not where it depends on the village's houses).
     const dressKey = (seed, k) => { newWorld('allies', 'hard', seed, 0, false, MAPS_ID, k > 2 ? Array.from({ length: k }, (_, i) => ({ faction: i % 2 ? 'soviets' : 'allies', ally: i % 2, ai: i > 0 })) : null); dressLook = null; return JSON.stringify(dressFor().by); };
     let MAPS_ID = null;
-    for (const id of Object.keys(MAPS)) if (MAPS[id].rows) {
+    for (const id of Object.keys(MAPS)) if (mapFixed(id)) {
       MAPS_ID = id; const d0 = dressKey(7, 2), dressed = d0 === dressKey(99, 2) && d0 === dressKey(4242, 4);
       newWorld('allies', 'hard', 1, 0, false, id); maps[id] = { key: groundKey(G), size: WORLD, sheet: GROUND_SHEET, dressed };
     }

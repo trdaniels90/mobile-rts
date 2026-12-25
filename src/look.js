@@ -2192,7 +2192,7 @@ let rainS = null, rainBox = null;
 const rainSnowy = () => (typeof mapTheme === 'function' && mapTheme(G.mapId) === 'snow') || (G.weather && G.weather.kind === 'snow');
 function stormRainT(t) {
   if (!LOOK.storms || typeof stormLevel !== 'function' || rainSnowy()) return 0;
-  if (stormLevel(t) <= 0 && !(stormPlan && stormPlan.seed === G.seed && stormPlan.list.length)) return 0;
+  if (stormLevel(t) <= 0 && !(stormPlan && stormPlan.seed === battleSeedOf(G) && stormPlan.list.length)) return 0;
   let rt = 0, last = 0;
   for (const [st, len] of stormPlan.list) {
     if (st >= t) break;
