@@ -627,6 +627,13 @@ void main() {
             }
           }
         }
+        // The market uses the same earth texture as the lanes. Mark the whole
+        // square as track so sloping cells do not blend worn grass back over it.
+        const map = MAPS[validMap(G.mapId)];
+        if (map.packedSquare) {
+          const [x0, y0, x1, y1] = map.square;
+          for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) px[(y * MAP + x) * 4 + 1] = 255;
+        }
         if (typeof tpackV8P3 === 'function' && tpackV8P3(G.mapId) && G.cliff) {   // (Phase 3, alpha: 2-5 cells from a crag, not next to it)
           const dmin = new Uint8Array(NCELLS).fill(9);
           for (let c = 0; c < NCELLS; c++) if (G.cliff[c]) { const x = c % MAP, y = (c / MAP) | 0; for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) { const X = x + i, Y = y + j; if (X < 0 || Y < 0 || X >= MAP || Y >= MAP) continue; const k = Y * MAP + X, d = Math.max(Math.abs(i), Math.abs(j)); if (d < dmin[k]) dmin[k] = d; } }

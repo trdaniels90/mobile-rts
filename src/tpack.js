@@ -861,7 +861,7 @@ const v11bCache = new WeakMap();
 // Native-scale box faces, like the steel model: a 5.6-unit fascia,
 // independent 12-unit post bays and two flanged silver beams. Rasterize
 // directly into the near/far sprite layers at the deck's projection.
-function bridgeGuard(g, point, near, length, half, K) {
+function bridgeGuard(g, point, near, length, half, K, step = Infinity) {
   const edge = (near ? 1 : -1) * (half - 1.8);
   const P = (x, v, z) => {
     const p = point(x, edge + v);
@@ -874,6 +874,20 @@ function bridgeGuard(g, point, near, length, half, K) {
   }
   function box(x, y, w, bottom, top, side, cap, end) {
     const a = P(x, w, top), b = P(y, w, top), c = P(y, -w, top);
+    // A single outline per face avoids seams where a beam bends up the ramps.
+    if (y - x > step) {
+      const strip = (colour, v, z) => {
+        g.fillStyle = colour; g.beginPath(); g.moveTo(...a);
+        for (let t = x + step; t < y; t += step) g.lineTo(...P(t, w, top));
+        g.lineTo(...b); g.lineTo(...P(y, v, z));
+        for (let t = x + Math.floor((y - x) / step) * step; t >= x; t -= step) g.lineTo(...P(t, v, z));
+        g.closePath(); g.fill();
+      };
+      strip(side, w, bottom);
+      face(end, b, c, P(y, -w, bottom), P(y, w, bottom));
+      strip(cap, -w, top);
+      return;
+    }
     face(side, a, b, P(y, w, bottom), P(x, w, bottom));
     face(end, b, c, P(y, -w, bottom), P(y, w, bottom));
     face(cap, a, b, c, P(x, -w, top));

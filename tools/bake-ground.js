@@ -81,6 +81,7 @@ const ONLY = process.env.ONLY || '', outDir = process.env.OUT || path.join(root,
         const S = GROUND_SHEET, x = (i % n) * S, y = Math.floor(i / n) * S, w = Math.min(S, WORLD - x), h = Math.min(S, WORLD - y);
         const c = document.createElement('canvas'); c.width = w; c.height = h;
         window.__painter.paint(c.getContext('2d'), x, y, w, h, 0, 0);
+        paintPackedSquare(c.getContext('2d'), x, y, w, h);
         cliffShadowPaint(c.getContext('2d'), x, y, w, h);   // (the tall crags' shadows: look.js, not drawn in play when baked)
         bakeTileLook(c.getContext('2d'), x, y, w, h, dressed);   // (the soft patches, and the dressing where it is fixed: look.js)
         const pg = window.__pv.getContext('2d'); pg.imageSmoothingEnabled = true; pg.imageSmoothingQuality = 'high';
