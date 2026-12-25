@@ -1416,6 +1416,12 @@ const MAPS = {
     plateau: { r: 22, ease: 7, low: 0.2 },
     marsh: true,       // fords ('f') are the fen's shallows, kept wherever they are (genLayoutMap), painted murky (art.js groundPixels)
     theme: 'marsh',
+    // Copper Bluffs' artwork (looks only): V7 trees/undergrowth, V9 rocks, V10 ore/gems, V4/V5 cliffs. fenGround keeps the
+    // fen's own ground, water, shallows and full-width mud roads/causeways (art.js mapExtra).
+    fields: { ore: 'ore-bluffs', gems: 'gems-pack2', N: 8, NG: 8 },
+    cliffTex: 'v4', cliffV5: true, shoreV6: true, v6Art: true, vegV7: true, vegArt: true,
+    groundV8: true, groundV8Art: true, rockV9: true, resV10: true, smoothGrass: true,
+    fenGround: true,
     village: true,     // the fishing village (world.js genVillage), with rowboats by the jetties and nets drying (boats, racks)
     daynight: true,    // lit as a time of day (art.js dayNight) ... (the one map made for a fixed hour: kept, owner 2026-11-30)
     clock: 0,          // ... always night: the clock stands still at midnight (owner: the early morning was not dark enough)
