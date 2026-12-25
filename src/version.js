@@ -4,6 +4,16 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.25', date: '25 December 2026', title: 'Five maps with a new look', groups: [
+    ['New', [
+      'A new look for A Bridge Too Far, Three Crossings, Lakeside, Crossroads Village and Heron Fen (by JGFortanelli). Except for A Bridge Too Far, their layouts are unchanged.',
+      'Lakeside: the four bridges have asphalt decks and guardrails, and the plateau tops are grassy.',
+      'Crossroads Village: dirt lanes and a packed dirt market square.',
+    ]],
+    ['Changed', [
+      'A Bridge Too Far now has the same shores, woods, rocks and hills in every battle, and armies can always drive round both ends of the lakes. Start positions, ore, gems and bridges are where they were. Battles you saved earlier keep their old land.',
+    ]],
+  ] },
   { v: '2026.12.23', date: '23 December 2026', title: 'Lighter large battles', groups: [
     ['Changed', [
       'Large battles take less work to run, on phones, computers and the game server. The battles themselves play out exactly as before.',
