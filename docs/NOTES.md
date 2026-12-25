@@ -2822,6 +2822,18 @@ Owner picked "faster buildings/walls/props" next (no look change). Same benchmar
   and world.js stormLevel is 0 (no storms, their sheet lightning or bolts).
 - Checked: `node tools/sim/teams.js <repo> 1 10 marsh` (2 v 2 of computers): no errors, about 600 units by minute 8, one wave
   by minute 10, about 200 kills. Ground and crags baked (`grounds/marsh/`, `cliffs/marsh/`); preview `maps/marsh.png`.
+- **Copper Bluffs graphics and `fenGround`** (contributor's change, branch `friend/heron-fen-reskin`, looks only): `MAPS.marsh`
+  carries Twin Lakes' look flags (`fields`, `cliffTex`, `cliffV5`, `shoreV6`, `v6Art`, `vegV7`, `vegArt`, `groundV8`, `groundV8Art`,
+  `rockV9`, `resV10`, `smoothGrass`) plus `fenGround: true`. Without `fenGround`, `groundPixels`'s cliff-foot code reads `P.N0`
+  (only allocated for summer maps) and crashes, and `extra.pack` shrinks the fen's mud roads, ramps, causeways and village lanes
+  (dirt cells, not `G.road` lines). With `fenGround: true`, `art.js` `mapExtra` (unhashed, pure, no side effects) returns the
+  reduced set (`hs`, `smooth`, `v7*`, `v9*`, `pack: true`), and `makeMapPainter` passes two plain objects — `pack: false` to
+  `groundPixels` and ground workers, `pack: true` to `groundPainter` — preserving the fen's olive grass, dark mud, murky pools,
+  weedy shallows and timber jetties without editing any hashed function. `tpack.js` tones V7 foliage and undergrowth to muted
+  olive with scattered weathered dead trees (`tpackFenTrees`), tones V9 rocks darker and damper (`tpackFenRock`), keeps upright
+  boulders off mud paths, jetties and shallows (`tpackFenRocks`), and lifts V10 gems with a soft glow (`tpackFenGemFinish`,
+  cached under `:f`) so gem fields read at night through the mist; `lowGrowth7` paints a dark olive forest floor. Ground, crags
+  (1x and `--hd`) and `.etc` rebaked for `marsh` over HTTP; gameplay hashes match upstream `main` on seeds 1, 7 and 4242.
 
 ## Rain runs off roofs, puddles (after 2026.11.22.2, not released, every map with rain, both modes, looks only)
 
