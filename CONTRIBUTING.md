@@ -1,7 +1,7 @@
 # Contributing to Red Horizon
 
 This file is for anyone who is not the owner (`trdaniels90`): friends and testers who work from a
-fork. If you use Claude Code, it is read automatically through `CLAUDE.md`. **Where it differs from
+fork, and the co-maintainer (`JGFortanelli`), who may also release (see "Releasing (co-maintainer)"). If you use Claude Code, it is read automatically through `CLAUDE.md`. **Where it differs from
 `CLAUDE.md`, this file wins for contributors.** The owner's own sessions follow `CLAUDE.md` as
 written.
 
@@ -22,7 +22,7 @@ written.
 
 ## Rules for Claude (and for you)
 
-- **No releasing or deploying.** No `flyctl` or Fly deploys, no publishing to the owner's artifact, no
+- **No releasing or deploying** (the co-maintainer may release, as set out below). No `flyctl` or Fly deploys, no publishing to the owner's artifact, no
   pushes to `main` or the test build, no new entries in `RELEASES` and no edits to `VERSION` in
   `src/version.js`, and nothing in Supabase (data or schema). If a release is needed, say so in the PR;
   the owner does it.
@@ -33,6 +33,22 @@ written.
   describe them in the PR.
 - **Credits.** No EA or Westwood assets. Make originals, and credit any outside source (including
   AI-generated references) in `CREDITS.md`.
+
+## Releasing (co-maintainer)
+
+The owner lets `JGFortanelli` release new versions of the game (2026-12-26). Everyone else asks the owner.
+
+1. Gameplay and balance changes still need the owner's OK before they are released.
+2. Add an entry at the top of `RELEASES` in `src/version.js` (this sets the version: `2026.12.26`, then `.1`, `.2` the same day;
+   always higher than the last one). Do the checks in steps 2, 3 and 7 of "Releasing" in `CLAUDE.md`.
+3. Merge it into `main`, by pull request or by push (never a force push). A new `src/version.js` on `main` starts everything else:
+   the test build (GitHub Pages), the Windows and Mac apps, and the game server (`.github/workflows/server.yml`).
+4. The server waits for the test build and for running battles to end, so it can take a while. Check that
+   https://red-horizon-rts.fly.dev/ shows the new version. If the "Game server" run failed, open it in the Actions tab, read the
+   error and run it again. "Deploy at once" ends any running battles.
+
+Still the owner's only: `flyctl` and the Fly account, the claude.ai artifacts, Supabase (data and schema), the branch
+`claude/cross-platform-game-k2d9lb`, and changes to `.github/workflows/`. Never print or copy the repository's secrets.
 
 ## Code and testing
 

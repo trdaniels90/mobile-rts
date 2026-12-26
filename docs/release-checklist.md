@@ -47,7 +47,7 @@ says to run 5a right after 6 and the artifacts last, as here. The measured reaso
 | 4 | owner's build (artifact `d3b16e49-...`) | D5 | TAYLOR ONLY |
 | 4a | diagnostics build (artifact `c7c503b1-...`) | D6 | TAYLOR ONLY |
 | 5 | commit, push `claude/cross-platform-game-k2d9lb` | V3 (commit, AGENT) and D1 (push, TAYLOR ONLY) | |
-| 5a | game server `flyctl deploy` | D3, **after** D2 | TAYLOR ONLY |
+| 5a | game server | D3 (automatic after D2 since 2026-12-26: `.github/workflows/server.yml`; `flyctl deploy` by hand only if it cannot run) | TAYLOR checks |
 | 6 | test build: `git push origin HEAD:main`, poll Pages | D2 | TAYLOR ONLY |
 | 6a | Windows app (CI from `main`) | D4 (automatic after D2) | TAYLOR checks |
 | 7 | new scripts in `index.html` and `sw.js` FILES | P2 (checked; this release adds none) | AGENT |
@@ -162,7 +162,8 @@ identifier** (nothing published carries it). When Taylor picks the date:
   `git push origin <RELEASE-COMMIT>:refs/heads/main`; poll `https://trdaniels90.github.io/mobile-rts/src/version.js` until its first
   entry is `<VER>`. The service worker's cache is named for VERSION: on the first load after the update the old cache is deleted;
   portraits are kept in the new cache as they are fetched (not pre-cached).
-- **D3** (CLAUDE.md 5a) game server, **as soon as D2 is live** and after repeating C2: from a clean checkout of `<RELEASE-COMMIT>`
+- **D3** (CLAUDE.md 5a) **since 2026-12-26 GitHub does this by itself after D2** (`.github/workflows/server.yml`, a rollback's new
+  version too): check the run and the health endpoint. By hand only if it cannot run: game server, **as soon as D2 is live** and after repeating C2: from a clean checkout of `<RELEASE-COMMIT>`
   (Phase 2.15: the server now carries connection ownership, so a client of `<VER>` must meet a server of `<VER>`, as always),
   `flyctl deploy --remote-only --depot=false --ha=false`; then the health endpoint shows `"version":"<VER>"`.
 - **D4** (CLAUDE.md 6a) Windows and Mac apps: CI starts from D2; check as in section 4. Nothing to run.

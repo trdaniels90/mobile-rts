@@ -1,0 +1,52 @@
+name: Game server
+# Deploys the game server to Fly.io when a new game version reaches main, so nobody needs Fly access to release.
+# The server refuses clients of any other version, so this waits until GitHub Pages serves the new version, then
+# until no battle is running (a deploy ends them), deploys, and checks the live version.
+# Needs the repository secret FLY_API_TOKEN: a Fly deploy token for the app red-horizon-rts only.
+on:
+  push:
+    branches: [main]
+    paths: ['src/version.js']
+  workflow_dispatch:
+    inputs:
+      now:
+        description: 'Deploy at once, even if battles are running (this ends them)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: game-server
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      # The newest main, not the commit that started the run: a run that waited behind another deploys what Pages serves.
+      - uses: actions/checkout@v4
+        with: { ref: main }
+      - name: Check the Fly token is set
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "::error::Add the repository secret FLY_API_TOKEN (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+      - name: Install flyctl
+        run: |
+          curl -fsSL --retry 3 https://fly.io/install.sh -o "$RUNNER_TEMP/fly-install.sh"
+          sh "$RUNNER_TEMP/fly-install.sh"
+          echo "$HOME/.fly/bin" >> "$GITHUB_PATH"
+      - name: Wait for the test build and for battles to end
+        env:
+          NOW: ${{ inputs.now }}
+        run: bash tools/release/server-ready.sh
+      - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --remote-only --depot=false --ha=false
+      - name: Check the live version
+        run: bash tools/release/server-ready.sh --check

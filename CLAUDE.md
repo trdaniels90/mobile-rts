@@ -6,7 +6,8 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
 
 **Not the owner?** If this is a fork, or the person you are working with is not `trdaniels90`, read
 `CONTRIBUTING.md` before anything else. Its rules override "Working with the owner" and "Releasing" below
-(branches, no releases or deploys, owner sign-off for gameplay changes).
+(branches, who may release, owner sign-off for gameplay changes). The co-maintainer, `JGFortanelli`, may release: see
+"Releasing (co-maintainer)" there.
 
 ## Working with the owner
 
@@ -46,7 +47,7 @@ share globals. Read this file first (feature notes are in `docs/NOTES.md`); the 
 **Order and authority (owner-approved corrections, Phase 2.14):** the full private procedure, with every step marked AGENT or
 TAYLOR ONLY, is `docs/release-checklist.md`. Every step that publishes or contacts a remote (4, 4a, the push in 5, 6, 5a, 6a's
 check, any `git fetch` or `git ls-remote`) is done only when Taylor explicitly authorizes that step; the deployment order is 5
-(push), 6 (test build), then 5a (server) at once, from a clean checkout of the release commit, and the owner's and diagnostics
+(push), 6 (test build), then 5a (server; GitHub deploys it by itself after 6), and the owner's and diagnostics
 builds (4, 4a) last (checklist D1-D6; the step numbers below are historical, the order is this one). **While a release hold is on, sessions do only the private steps (1-3 and
 local commits) and stop there.**
 
@@ -77,8 +78,11 @@ local commits) and stop there.**
 5. Commit, then (TAYLOR-AUTHORIZED) push the release commit to the branch: `git push origin
    <RELEASE-COMMIT>:refs/heads/claude/cross-platform-game-k2d9lb` (a fast-forward; a stale local branch of that name is never
    pushed).
-5a. **Game server (TAYLOR-AUTHORIZED; deploy it right AFTER step 6, not before: a server ahead of the test build refuses every
-   client until Pages is live):** phones only use the server when its version matches theirs (otherwise they play
+5a. **Game server (automatic after step 6):** a new `src/version.js` on `main` runs `.github/workflows/server.yml`, which waits for
+   Pages to serve the version and for running battles to end, deploys, and checks the live version. Do not also deploy by hand.
+   Check that https://red-horizon-rts.fly.dev/ shows the new version; if the run failed, re-run it from the Actions tab ("Game server", Run workflow).
+   It needs the repository secret `FLY_API_TOKEN`. **By hand, only if the workflow cannot run (TAYLOR-AUTHORIZED, after step 6,
+   never before: a server ahead of the test build refuses every client until Pages is live):** phones only use the server when its version matches theirs (otherwise they play
    phone to phone, and team games are unavailable), so deploy it with every release that goes to
    testers. First check its health endpoint (`/`) shows `battles: 0`, since a deploy ends running battles. Then: `flyctl deploy --remote-only --depot=false --ha=false` from the repository root (see
    "Deploying the game server" in `docs/NOTES.md`).

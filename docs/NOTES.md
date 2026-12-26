@@ -736,7 +736,10 @@ recorder usage at the top of record.js).
 - **Fly.io:** app `red-horizon-rts` (change it in `fly.toml` and `SERVER` together if taken), one machine
   (rooms are in memory), sleeps when idle and wakes on the next connection. Health: `GET /` returns the
   version and room count.
-- **Deploying the game server:** the environment's setup script installs `flyctl` (in `~/.fly/bin`) and
+- **Automatic deploy (2026-12-26):** `.github/workflows/server.yml` deploys when a new `src/version.js` reaches `main`
+  (`tools/release/server-ready.sh`: waits for Pages up to 30 min and for battles to end up to 3 h, then checks the live version).
+  Run it from the Actions tab for a server change without a new version. Secret: `FLY_API_TOKEN`, a deploy token for this app only.
+- **Deploying the game server by hand (fallback):** the environment's setup script installs `flyctl` (in `~/.fly/bin`) and
   `FLY_API_TOKEN` is set in sessions. From the repository root: `flyctl deploy --remote-only --depot=false
   --ha=false`. `--depot=false` because Fly's default builder (Depot) rejects the session proxy's certificate;
   `--ha=false` keeps one machine. Then check `curl https://red-horizon-rts.fly.dev/` shows the new version.
