@@ -739,6 +739,64 @@ function shipHull(m, x0, x1, hw, dz, taper, pal, sheer = 1) {
   m.paint(x0, -hw, Math.max(1, dz - 2), x1 + 1, hw, dz - 1, (x, y) => (Math.abs(y) > hw - 1.6 ? pal.dark : undefined));   // the band in the side's colour
   m.paintTop(x0, -hw, x1 + 1, hw, (x, y) => (m.get(x, y, Math.floor(dz)) >= 0 || m.get(x, y, Math.floor(dz - 1)) >= 0 ? (x % 4 === 0 ? SHIP.deckD : SHIP.deck) : undefined));
 }
+// Aircraft Carrier. Three compact silhouettes on the apron, removed from the bow back as the wing takes off.
+function carrierModel(pal, deck = 3) {
+  const m = new VModel(-31, -11, 31, 11, 23);
+  shipHull(m, -28, 29, 7.5, 7, 19, pal, 0);
+  // The flight deck projects past the hull. Clip the corners and narrow the bow.
+  solidV(m, -30, -10, 7, 30, 10, 8, (x, y) =>
+    Math.abs(y) < Math.min(10, 10 - Math.max(0, x - 12) * 0.18, x + 37, 35 - x), '#aeb8bd', M_METAL);
+  m.paintTop(-30, -10, 30, 10, (x, y, z) => {
+    if (z !== 7) return;
+    const lane = y + Math.round((x + 24) * 0.16);
+    if (x < 11 && Math.abs(lane) <= 3) {
+      if (Math.abs(lane) === 3) return C.white;
+      return lane === 0 && x % 5 === 0 ? C.yellow : SHIP.hull;
+    }
+    if (x >= 11 && x < 28 && Math.abs(y) === 4) return C.white;
+  });
+  // Starboard island, glazed bridge and mast.
+  m.box(-5, 5, 8, 4, 10, 12, C.wall, M_MATTE);
+  m.box(-4, 5, 12, 5, 10, 14, C.glass, M_GLASS);
+  m.box(-5, 4, 14, 6, 10, 16, pal.main, M_METAL);
+  m.box(-2, 6, 16, 2, 9, 18, C.wallD, M_MATTE);
+  m.line(0, 7, 18, 0, 7, 21, C.steel, M_METAL);
+  m.box(0, 5, 20, 1, 10, 21, pal.dark, M_METAL);
+  m.set(0, 7, 21, C.glow, M_GLOW);
+  for (let i = 0; i < deck; i++) {
+    const x = [-23, -13, 16][i], y = i < 2 ? 6 : 0;
+    m.box(x - 4, y - 1, 8, x + 5, y + 1, 9, C.white, M_METAL);
+    m.set(x + 2, y, 9, C.glass, M_GLASS);
+    for (const s of [-1, 1]) {
+      m.line(x + 1, y, 8, x - 1, y + s * 3, 8, C.white, M_METAL);
+      m.line(x, y, 8, x - 2, y + s * 3, 8, C.wallD, M_METAL);
+      m.line(x - 3, y + s, 8, x - 4, y + s, 10, pal.main, M_METAL);
+    }
+  }
+  return m;
+}
+
+// Carrier Jet. Swept wings, twin exhausts and outward-canted fins.
+function carrierJetModel(pal) {
+  const m = new VModel(-10, -8, 11, 8, 8);
+  m.ellipsoid(0, 0, 2, 10, 1.7, 1.5, C.white, M_METAL);
+  m.ellipsoid(4, 0, 3, 2.8, 1.1, 1.1, C.glass, M_GLASS);
+  for (const s of [-1, 1]) {
+    m.cylX(-8, 1, s * 1.6, 2, 1.2, C.steel, M_METAL);
+    m.cylX(-9, -8, s * 1.6, 2, 1, C.black, M_METAL);
+    for (let i = 2; i <= 7; i++) {
+      const y = s > 0 ? i - 1 : -i;
+      m.box(-4, y, 2, 5 - i, y + 1, 3, C.wall, M_METAL);
+      if (i <= 4) m.box(-8, y, 2, -5, y + 1, 3, C.steel, M_METAL);
+    }
+    for (let z = 3; z <= 6; z++) {
+      const y = s * (2 + Math.floor((z - 3) / 2)) - (s > 0 ? 1 : 0);
+      m.box(-6 - Math.floor(z / 2), y, z, -z + 1, y + 1, z + 1, pal.main, M_METAL);
+    }
+  }
+  return m;
+}
+
 // Gunboat (Allies): a fast patrol boat. A long low hull, a small wheelhouse amidships with a radar mast, depth-charge racks aft.
 function gunboatModel(pal) {
   const m = new VModel(-16, -6, 17, 6, 14);
@@ -844,6 +902,7 @@ function shipTurret(pal, type) {
   return m;
 }
 function shipModel(pal, type) {
+  if (type === 'cvship') return carrierModel(pal);
   return type === 'gunboat' ? gunboatModel(pal) : type === 'destroyer' ? destroyerModel(pal) : type === 'sub' ? subModel(pal) : type === 'lcu' ? lcuModel(pal) : lstModel(pal);
 }
 // A ship with its turret set on it (cameos, the sinking ship).
@@ -8054,6 +8113,7 @@ function hullSprite(u, pal) {
   if (d.draw === 'sandstorm') { const loaded = ssLoaded(u), st = Math.round((u.setup || 0) * SS_STEPS); return facingSprite('Ss' + key + loaded + st, () => sandstormModel(pal, loaded, st / SS_STEPS), u.face); }
   if (d.draw === 'v2') { const loaded = !(u.cd > 1.2), st = Math.round((u.setup || 0) * V2_STEPS); return facingSprite('W' + key + loaded + st, () => v2Model(pal, loaded, st / V2_STEPS), u.face); }
   if (d.draw === 'harv') { const full = (u.load || 0) > d.capacity * 0.3; return facingSprite('V' + key + full, () => harvModel(pal, full), u.face); }
+  if (d.type === 'cvship') return facingSprite('N' + key + u.deck, () => carrierModel(pal, u.deck), u.face);
   if (d.draw === 'ship') return facingSprite('N' + key, () => shipModel(pal, d.type), u.face);
   const ab = airBuild(u, pal);
   return facingSprite(ab[0], ab[1], u.face);
@@ -8072,6 +8132,7 @@ function airBuild(u, pal) {
   if (d.type === 'su25') return ['U' + key, () => su25Model(pal)];
   if (d.type === 'spyplane') return u.faction === 'soviets' ? ['Y' + key, () => il76Model(pal, true)]   // Beriev A-50
     : ['X' + key, () => sr71Model(pal)];                                                                    // SR-71
+  if (d.type === 'cvjet') return ['A' + key, () => carrierJetModel(pal)];
   const mig = d.type === 'mig';
   return ['A' + key + mig, () => jetModel(pal, mig)];
 }

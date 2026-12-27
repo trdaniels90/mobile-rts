@@ -4062,7 +4062,7 @@ function draw() {
     const sel = G.selection.filter((e) => e.alive);
     const one = sel.length === 1 ? sel[0] : null;
     const own = sel.filter((e) => e.team === G.me);
-    const fighters = own.filter((e) => e.kind === 'unit' && !e.def.harvester && !e.def.lift && (e.def.weapon || e.cls === 'air'));
+    const fighters = own.filter((e) => e.kind === 'unit' && !e.def.harvester && !e.def.lift && (e.def.weapon || e.def.wing || e.cls === 'air'));
     const bld = one && one.kind === 'bld' && one.team === G.me ? one : null;
     const btns = [];
     if (!sel.length) return btns;
@@ -4104,7 +4104,7 @@ function draw() {
     ui.selbar.hidden = false;
     if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
     const one = sel.length === 1 ? sel[0] : null;
-    ui.selName.textContent = one ? ((lastSeen(one) ? 'LAST SEEN · ' : '') + (one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
+    ui.selName.textContent = one ? ((lastSeen(one) ? 'LAST SEEN · ' : '') + (one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.wing ? ` · ${one.deck}/${one.def.wing.n} jets ready` : '') + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
     const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
     ui.selHp.style.setProperty('--p', Math.max(0, hp));
     ui.selHp.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';
@@ -4228,7 +4228,7 @@ function draw() {
     cmdEl.addEventListener('mouseout', (e) => { if (e.target.closest('[data-tip]') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-tip]') === e.target.closest('[data-tip]'))) tip.hidden = true; });
     cmdEl.addEventListener('click', () => { tip.hidden = true; }, true);
   }
-  const stanceUnits = () => G.selection.filter((u) => u.alive && u.team === G.me && u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.demo));
+  const stanceUnits = () => G.selection.filter((u) => u.alive && u.team === G.me && u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.wing || u.def.demo));
   // A unit type picked out of the selection: only it (drop false) or all but it (drop true).
   function pickType(type, drop) {
     const sel = G.selection.filter((e) => e.alive), keep = sel.filter((e) => (e.type === type) !== !!drop);
@@ -4310,6 +4310,7 @@ function draw() {
     stats += `<span data-tip="Armour class: what its warheads are weighed against"><em>ARMOR</em><b>${esc2(u.def.armor || '-')}</b></span>`;
     const tags = [];
     for (const up of unitUpgrades(u)) tags.push(['up', up.name, `${up.name}: ${up.desc || 'researched'}`]);
+    if (u.def.wing) tags.push(['st', `${u.deck}/${u.def.wing.n} jets ready`, 'Carrier jets ready for launch']);
     if (u.def.carry) tags.push(['st', `${(u.cargo || []).length}/${u.def.carry} aboard`, 'Passengers aboard']);
     if (u.inHouse) tags.push(['st', 'Garrisoned', 'Firing from a building']);
     if (u.burnT > 0) tags.push(['bad', 'Burning', 'On fire: losing health']);
@@ -4631,7 +4632,7 @@ function draw() {
       if (cars.length) { commandDeploy(cars); Sound.ack('veh'); }
     } else if (act === 'hunt') {
       if (!enemyBaseKnown()) evaCalm('Enemy base not located', 4);   // pick a target, or scout first
-      else { commandHunt(own.filter((u) => u.kind === 'unit' && (u.def.weapon || u.cls === 'air'))); eva('Attacking enemy base'); Sound.ack('attack'); }
+      else { commandHunt(own.filter((u) => u.kind === 'unit' && (u.def.weapon || u.def.wing || u.cls === 'air'))); eva('Attacking enemy base'); Sound.ack('attack'); }
     }
     else if (act === 'exit') { commandExit(own.filter((u) => u.inHouse)); Sound.ack('inf'); }
     else if (act === 'unload') {
@@ -4655,7 +4656,7 @@ function draw() {
       if (n) { evaCalm(`${n} unit${n > 1 ? 's' : ''} released to Auto Dispatch` + (T.auto && autoDispatchAllowed(T) ? '' : ': it is off, so they wait at the base'), 4); Sound.play('click'); selSig = ''; }
     }
     else if (act === 'stance') {
-      const us = own.filter((u) => u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.demo));
+      const us = own.filter((u) => u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.wing || u.def.demo));
       const ss = new Set(us.map(stanceOf)), cur = ss.size === 1 ? [...ss][0] : null;
       const next = cur ? STANCE_ORDER[(STANCE_ORDER.indexOf(cur) + 1) % STANCE_ORDER.length] : 'guard';
       if (us.length) { setStance(us, next); Sound.play('click'); }

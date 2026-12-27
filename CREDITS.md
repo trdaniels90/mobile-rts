@@ -126,3 +126,7 @@ The Naval Yard, Submarine Pen, Transports, Gunboat, Destroyer and Submarine are 
 (`src/models.js`: `navyard`, `subpen`, `shipModel`, `shipTurret`), drawn for this game in the style of its other units.
 No outside art or reference pictures were used. Their numbers follow OpenRA's Red Alert rules (GPL), as for the other
 units. The torpedo and depth-charge sounds are synthesized in `src/audio.js`.
+
+The Allied Aircraft Carrier and Carrier Jet use original voxel models and a portrait designed in code with OpenAI Codex
+for this game (`src/models.js` and `tools/portrait-studio/models/cvship_hd.py`). The balance reference is the carrier
+and its aircraft in [OpenRA's RA2 mod](https://github.com/OpenRA/ra2) (rules and weapons), with a custom carrier cost.

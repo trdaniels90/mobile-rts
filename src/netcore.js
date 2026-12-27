@@ -47,6 +47,7 @@ const NetCore = (() => {
   // Round 2: Smart Area Attack's bookkeeping stays on the host; a unit's stance and who commands it (the player or Auto Dispatch)
   // go to its owner, allies and spectators only, so an opponent cannot read them off a unit it sees.
   for (const k of ['saaBan', 'saaD', 'saaProg', 'saaShots', 'saaT']) SKIP.add(k);
+  for (const k of ['wing', 'sortie', 'carrier']) SKIP.add(k);   // deck count travels, flight assignments stay on the host
   SKIP.add('planRT');   // (R3: world.js planDiscover's clock)
   const OWN = new Set(['cstance', 'manual', 'manualFrom', 'reserve', 'staged']);
   const COARSE = new Set(['x', 'y', 'alt']);   // to a tenth of a pixel
@@ -381,7 +382,7 @@ const NetCore = (() => {
         if (e === BAD || had.has(r.$e)) return BAD;
         had.add(r.$e);
         if (!e || !e.alive) continue;
-        if (e.kind !== 'unit' || e.team !== side) return BAD;
+        if (e.kind !== 'unit' || e.team !== side || e.carrier) return BAD;
         out.push(e);
       }
       return out.length ? out : BAD;

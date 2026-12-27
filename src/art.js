@@ -5530,7 +5530,7 @@ function drawEffect(g, fx) {
     }
     case 'board': drawBoarding(g, fx); break;
     case 'sink': {   // a ship going down (world.js shipSinks): it settles lower and fades into the water, with bubbles
-      const pal = palFor(fx.faction), sp = facingSprite('Nw' + fx.ut + pal.key, () => shipWhole(pal, fx.ut), fx.face);
+      const pal = palFor(fx.faction), sp = facingSprite('Nw' + fx.ut + pal.key, () => fx.ut === 'cvship' ? carrierModel(pal, 0) : shipWhole(pal, fx.ut), fx.face);
       const a = g.globalAlpha;
       g.globalAlpha = a * Math.max(0, 1 - k * 1.15);
       blit(g, sp, fx.x, fx.y + k * 5, false);

@@ -1348,7 +1348,7 @@ function aiRebuild(team, c) {
 // of its start that an enemy base lies near (within NAVAL_FOE cells of that water). With one, after its first War Factory and
 // second refinery it builds a Naval Yard or Submarine Pen there (aiNavalNext); when no spot is in reach of its buildings yet, up
 // to NAVAL_CREEP Power Plants go up on the side nearest the water first (aiCreepSpot). Then it keeps a small fleet (aiFleet):
-// Gunboats and Destroyers (Allies) or Submarines (Soviets), waiting by the yard until NAVAL_SAIL are ready, then hunting whatever
+// Gunboats and Destroyers with carrier support (Allies) or Submarines (Soviets), waiting by the yard until NAVAL_SAIL are ready, then hunting whatever
 // they can reach from the water. No Transports.
 const NAVAL_BODY = 300, NAVAL_REACH = 32, NAVAL_FOE = 14, NAVAL_ISLE = 40, NAVAL_CREEP = 4, NAVAL_SAIL = 3;
 // Which piece of land each cell is on (0: water): kept per battle off G (not saved), for telling islands apart.
@@ -1467,7 +1467,8 @@ function aiCreepSpot(team, type) {
 function aiFleet(team, c, money, capped) {
   const yard = shipYardOf(team);
   if (!c[yard]) return;
-  const fleet = unitsOf(team.id).filter((u) => u.def.naval && u.def.weapon);
+  const fleet = unitsOf(team.id).filter((u) => u.def.naval && (u.def.weapon || u.def.wing));
+  const escorts = fleet.filter((u) => !u.def.wing), carriers = fleet.filter((u) => u.def.wing);
   const dk = diffKeyOf(team), big = bigNavy(team), want = big ? BIG_NAVY_WANT : dk === 'easy' ? 2 : dk === 'hard' ? 6 : 4;
   // Cut off by sea: Transports to carry the army across come first (aiFerry), as many as FERRY_WANT.
   if (team.naval && team.naval.isle) {
@@ -1479,12 +1480,29 @@ function aiFleet(team, c, money, capped) {
   const foeShips = aiSeenCount(team, 'ships', enemyUnitsOf(team.id).filter((u) => u.def.naval && !camoHidden(u, team.id) && sideSees(team.id, u)).length);   // (R2: as many as it has seen lately)
   // (The big navy is not held back by the land army's cap: on Twin Isles the sea is the battlefield.)
   if ((!capped || big) && money > 700 && !(team.queues.naval || []).length && fleet.length < want + Math.min(3, foeShips)) {
-    const pick = team.faction === 'soviets' ? 'sub' : Math.random() < (big ? 0.75 : foeShips ? 0.6 : 0.4) ? 'destroyer' : 'gunboat';
+    const limit = dk === 'hard' ? 2 : dk === 'easy' ? 0 : 1;
+    const carrier = team.faction === 'allies' && carriers.length < limit && escorts.length >= 2 &&
+      money >= UNIT_DEFS.cvship.cost && available(team, 'cvship');
+    const pick = team.faction === 'soviets' ? 'sub' : carrier ? 'cvship' : Math.random() < (big ? 0.75 : foeShips ? 0.6 : 0.4) ? 'destroyer' : 'gunboat';
     if (available(team, pick)) startProduction(team, pick);
   }
   const home = buildingsOf(team.id).find((b) => b.type === yard);
   const waiting = fleet.filter((u) => u.order.type === 'guard' && !u.manual);
-  if (waiting.length >= (big ? BIG_NAVY_SAIL : NAVAL_SAIL) || (foeShips && waiting.length >= (big ? 3 : 1))) for (const u of waiting) setHunt(u);
+  if (waiting.length >= (big ? BIG_NAVY_SAIL : NAVAL_SAIL) || (foeShips && waiting.length >= (big ? 3 : 1))) for (const u of waiting) if (!u.def.wing) setHunt(u);
+  // Leave the carrier on guard so it strikes spotted targets without sailing ahead to scout.
+  // Follow the nearest hunting escort in the same water, leaving a five-cell screen.
+  for (const u of carriers) {
+    if (u.manual || u.order.type !== 'guard' || u.target || u.hp < u.maxHp * 0.3) continue;
+    const body = shipBody(u);
+    const lead = escorts.filter((e) => e.order.type === 'hunt' && shipBody(e) === body)
+      .sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0];
+    if (!lead) continue;
+    const dx = lead.x - u.x, dy = lead.y - u.y, d = Math.hypot(dx, dy);
+    if (d <= CELL * 6) continue;
+    const x = lead.x - dx * CELL * 5 / d, y = lead.y - dy * CELL * 5 / d;
+    setGuard(u, x, y);
+    goTo(u, x, y);
+  }
   for (const u of fleet) if (u.order.type === 'hunt' && u.hp < u.maxHp * 0.3 && home) {   // badly hurt: back to the yard
     const s = waterSpot(home.x, home.y, 5, shipBody(u)); if (s) { setGuard(u, s.x, s.y); goTo(u, s.x, s.y); }
   }
@@ -1941,7 +1959,7 @@ function aiThink(team) {
   const money = team.credits - reserve;
   // A cap on the army, by headcount (for the frame rate) and by worth, so a side whose units cost
   // more (Soviet Heavy Tanks and Mammoths) does not field a stronger army of the same size.
-  const armyUnits = G.entities.filter((e) => e.alive && e.team === team.id && e.kind === 'unit' && !e.def.harvester);
+  const armyUnits = G.entities.filter((e) => e.alive && e.team === team.id && e.kind === 'unit' && !e.def.harvester && e.type !== 'cvjet');
   // At the cap only army production stops (infantry, vehicles, aircraft, surplus tanks); the support powers and repairs carry on.
   const capped = saving || armyUnits.length > (aiOf(team).armyUnits || ARMY_UNITS) || armyUnits.reduce((a, e) => a + e.def.cost, 0) > (aiOf(team).armyWorth || ARMY_WORTH);
   // Once the enemy flies aircraft (Normal and Hard), lean on units that can shoot them down:
@@ -2003,7 +2021,7 @@ function aiThink(team) {
   // Paid research (UPGRADES): the side's plan, one at a time per building, when there is money to spare (aiResearch).
   aiResearch(team, c, money);
   // Helicopters and jets have their own queues; against aircraft it leans on fighters.
-  const air = G.entities.filter((e) => e.alive && e.team === team.id && e.cls === 'air').length + team.queues.heli.length + team.queues.jet.length;
+  const air = G.entities.filter((e) => e.alive && e.team === team.id && e.cls === 'air' && e.type !== 'cvjet').length + team.queues.heli.length + team.queues.jet.length;
   // Transports for air assaults (AI_STYLES lift) are queued first while a pad is free; with every pad taken, aiLiftPad builds another base.
   const L = aiOf(team).lift, lift = team.faction === 'allies' ? 'chinook' : 'halo', liftsShort = L && c.helipad && G.t > aiOf(team).firstWave * L.from ? L.n - (c[lift] || 0) : 0;
   if (liftsShort > 0 && !capped && !truckDue && money > 1100 && !team.queues.heli.length && padRoom(team, 'helipad') > 0) startProduction(team, lift);
@@ -2284,7 +2302,7 @@ function aiScout(team, ready, more) {
   const runner = pool.filter((u) => !u.def.harvester && !u.def.naval && walks(u)).sort((a, b) => b.def.speed - a.def.speed)[0];
   const isle = there && team.start && there !== L[idx(team.start.cx, team.start.cy)];
   if (isle) team.scoutParty = G.t;
-  const boat = isle && !heli && !(kept && (kept.cls === 'air' || kept.def.naval)) ? unitsOf(team.id).filter((u) => u.def.naval && !u.def.sub && u.order.type === 'guard' && !(u.cargo && u.cargo.length) && !(u.ferry && u.ferry.run) && !(u.def.ferry && G.entities.some((e) => e.alive && e.order && e.order.type === 'board' && e.order.target === u)))
+  const boat = isle && !heli && !(kept && (kept.cls === 'air' || kept.def.naval)) ? unitsOf(team.id).filter((u) => u.def.naval && !u.def.sub && !u.def.wing && u.order.type === 'guard' && !(u.cargo && u.cargo.length) && !(u.ferry && u.ferry.run) && !(u.def.ferry && G.entities.some((e) => e.alive && e.order && e.order.type === 'board' && e.order.target === u)))
     .sort((a, b) => (!!a.def.ferry - !!b.def.ferry) || b.def.speed - a.def.speed)[0] : null;
   if (boat) { if (boat.ferry) boat.ferry.scout = true; commandMove([boat], x, y); s.u = boat; return; }
   // Something faster than the scout (a helicopter, or a vehicle over half as fast again) takes over.

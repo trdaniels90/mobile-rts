@@ -12,6 +12,7 @@ const { chromium, devices } = require('playwright');
 // scenario-only one must really be outside a normal battle's tree). Any other unit, a new one included, is an issue.
 // Deliberately excluded, and why, and which test covers each the way it does enter a battle (Phase 2.12; also in the run's notes):
 const EXCLUDED = {
+  cvjet: 'not trainable by anyone (factions []): launched and replaced by the Aircraft Carrier, tested by naval.js',
   pilot: 'not trainable by anyone (factions []): bails out of a downed aircraft (data.js); tested by production-exclusions.js part 2 (heli and jet shot down: pilot lands, recovered); no other test',
   technician: 'not trainable by anyone (factions []): comes out of a structure sold or destroyed (world.js escapeSurvivors); tested by production-exclusions.js part 3 (structures sold, Allies and Rebels); tunnel-online2.js and server-rebels.js (tunnel survivors)',
   chinook: 'not trainable by anyone while transport helicopters are on hold (owner 2026-11-17; data.js TRANSPORTS false, setTransports); tested by production-exclusions.js parts 1 and 6 (on hold; setTransports(true) trains it); transport.js, ai-lift.js (behaviour)',
@@ -181,6 +182,7 @@ async function one(faction) {
       for (let k = 0; k < 400; k++) { const a = Math.random() * 7, rr = 3 + Math.random() * 5, x = Math.round(spot.x + Math.cos(a) * rr), y = Math.round(spot.y + Math.sin(a) * rr);
         if (inMap(x, y) && x > 1 && y > 1 && canPlace(me, 'power', x, y, 0)) { const pw = addBuilding('power', me, x, y); pw.buildT = 1; break; } }
       updatePower();
+      if (naval.includes('cvship')) addBuilding('tech', me, cy0.cx + 4, cy0.cy).buildT = 1;
       const yards = [...new Set(naval.map((k) => UNIT_DEFS[k].producer))];
       for (const y of yards) { if (!canPlace(me, y, spot.x, spot.y, 0)) { bad('could not place ' + y + ' in the water'); continue; } const yd = addBuilding(y, me, spot.x, spot.y); yd.buildT = 1; }
       step(1);
