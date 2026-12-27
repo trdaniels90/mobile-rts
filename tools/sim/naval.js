@@ -163,7 +163,8 @@ const out = {};
         launch = cellCenter(c); inland = p; move = cellCenter(m); break;
       }
     }
-    const r = {}, ship = addUnit('cvship', me, launch.x, launch.y);
+    const r = {};
+    let ship = addUnit('cvship', me, launch.x, launch.y);
     const jets = () => unitsOf(0).filter((u) => u.type === 'cvjet');
     const until = (seconds, condition) => {
       for (let i = 0; i < seconds * 30; i++) {
@@ -178,7 +179,7 @@ const out = {};
     commandAttack([ship], sub);
     r.refused = ship.order.type !== 'attack' && !canTarget(ship, air) && !canTarget(ship, sub);
     air.alive = sub.alive = false;
-    const tank = addUnit('htank', foe, inland.x, inland.y);
+    let tank = addUnit('htank', foe, inland.x, inland.y);
     tank.hp = tank.maxHp = 1e5;   // keep the same order alive through several sorties
     setStance([tank], 'holdfire');
     commandAttack([ship], tank);
@@ -195,19 +196,28 @@ const out = {};
       if (jets().length > launched.length) launched.push(G.t);
       return launched.length === 3;
     });
+    SaveGame.adopt(SaveGame.freeze(G), MAP);
+    ship = G.byId.get(ship.id);
+    tank = G.byId.get(tank.id);
     const first = jets();
+    r.saveInFlight = ship.wing.every((s) => first.some((j) => j.id === s.id && j.carrier === ship.id && j.target === tank));
     r.launch = first.length === 3 && !ship.deck && launched.slice(1).every((t, i) => Math.abs(t - launched[i] - 0.6) < 0.08);
     r.inlandStrike = until(15, () => tank.hp < tank.maxHp && first.every((u) => u.ammo === 0));
     r.returned = until(15, () => !jets().length);
+    const timers = ship.wing.map((s) => s.rearm);
+    SaveGame.adopt(SaveGame.freeze(G), MAP);
+    ship = G.byId.get(ship.id);
+    tank = G.byId.get(tank.id);
+    r.saveOnDeck = ship.wing.every((s, i) => !s.id && s.rearm > 0 && s.rearm === timers[i]);
     const landed = G.t;
     r.relaunch = until(16, () => jets().length === 3) && G.t - landed >= 11.9;
     const loss = G.t;
     for (const jet of jets().slice(1)) kill(jet, tank);
     commandMove([ship], move.x, move.y);
     r.recalled = until(10, () => !jets().length) && Math.hypot(ship.x - launch.x, ship.y - launch.y) > CELL;
-    const funds = me.credits;
+    const funds = G.teams[0].credits;
     const firstReplacement = until(18, () => ship.deck === 2);
-    r.replaced = firstReplacement && until(14, () => ship.deck === 3) && Math.abs(G.t - loss - 24) < 0.1 && me.credits === funds;
+    r.replaced = firstReplacement && until(14, () => ship.deck === 3) && Math.abs(G.t - loss - 24) < 0.1 && G.teams[0].credits === funds;
     commandAttack([ship], tank);
     let dry = false;
     r.sailedIntoRange = until(18, () => {

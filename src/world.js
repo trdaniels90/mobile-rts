@@ -1976,7 +1976,7 @@ function shipReach(u, t, w) {
   return N.nearBody[c] === b && N.near[c] <= reach;
 }
 function shipCanHit(u, t) {
-  if (u.def.wing) return wingTarget(u, t);
+  if (u.def.wing) return wingTarget(u, t) && distTo(u, t) <= u.def.wing.range;
   if (!u.def.naval) return true;
   const w = canHit(u.def.weapon, t) ? u.def.weapon : canHit(u.def.weapon2, t) ? u.def.weapon2 : null;
   return !!w && shipReach(u, t, w);
@@ -2057,6 +2057,7 @@ function shipHunt(u) {
 function shipHuntStep(u) {
   const t = shipHunt(u);
   if (t) {
+    if (u.wing) { u.target = t; return; }
     const w = canHit(u.def.weapon, t) ? u.def.weapon : u.def.weapon2;
     if (w && distTo(u, t) <= wRange(u, w) && clearShot(u, t, w)) { u.target = t; return; }
     if (u.huntTarget !== t || (!u.dest && !u.needPath)) { u.huntTarget = t; goTo(u, t.x, t.y); }
@@ -5336,7 +5337,7 @@ function recoverPilot(u) {
 // Only airborne planes are entities. A slot holds its plane ID, a rearm timer or a
 // replacement timer. Deck crews rearm in parallel but replace only one loss at a time.
 function serviceWing(u, dt) {
-  let replacing = false;
+  let replacing = null;
   u.deck = 0;
   for (const slot of u.wing) {
     if (slot.id) {
@@ -5345,12 +5346,14 @@ function serviceWing(u, dt) {
       slot.id = 0;
       slot.replace = u.def.wing.replace;
     }
-    if (slot.replace > 0 && !replacing) {
-      slot.replace = Math.max(0, slot.replace - dt);
-      replacing = true;
-    }
+    // An earlier loss keeps its place even if a lower-numbered slot is lost.
+    if (slot.replace > 0 && (!replacing || slot.replace < replacing.replace)) replacing = slot;
     slot.rearm = Math.max(0, slot.rearm - dt);
     if (!slot.replace && !slot.rearm) u.deck++;
+  }
+  if (replacing) {
+    replacing.replace = Math.max(0, replacing.replace - dt);
+    if (!replacing.replace) u.deck++;
   }
 }
 
@@ -5361,8 +5364,12 @@ function wingTarget(u, t) {
 
 function launchWing(u, t, dt) {
   const w = u.def.wing;
+  if (u.order.type === 'attack') { fogResolve(u); t = u.order.target; }
   if (!wingTarget(u, t)) {
-    if (u.order.type === 'attack') fogLoseUnit(u);
+    if (u.order.type === 'attack') {
+      if (fogUnitHidden(u.team, t)) fogLoseUnit(u);
+      else setGuard(u);
+    }
     u.target = null;
     return;
   }
@@ -8414,7 +8421,10 @@ function controlTidy(team) {
   if (team.isAI) return;
   for (const u of unitsOf(team.id)) { if (u.manual && u.reserve) u.reserve = false; if (u.staged && playerHeld(u)) u.staged = false; }
 }
-function takeOver(u, from) { if (u.wing) u.sortie++; if (!G.teams[u.team].isAI) { u.manual = true; u.manualFrom = from; u.reserve = false; u.staged = false; u.idleSince = undefined; } }
+function takeOver(u, from) {
+  if (u.wing) u.sortie++;   // recall even when the new order names the same target
+  if (!G.teams[u.team].isAI) { u.manual = true; u.manualFrom = from; u.reserve = false; u.staged = false; u.idleSince = undefined; }
+}
 // A task the game ended on its own (nothing known to hunt, a route given up): an auto unit goes back to wait at the base; a
 // held one stays the player's and waits where it is for its next order (so does one on a hold stance).
 function standDown(u) {

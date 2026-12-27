@@ -2282,7 +2282,7 @@ function draw() {
         const foe = job.kind === 'bld' && hostile(job.team, G.me);
         return act(foe ? 'attack' : 'move', () => {
           commandEngineer(engs, job);
-          const rest = ownUnits().filter((u) => !u.def.engineer && u.def.weapon);
+          const rest = ownUnits().filter((u) => !u.def.engineer && (u.def.weapon || u.def.wing));
           if (foe && rest.length) commandAttack(rest, job);
           marker(job.x, job.y, hostile(job.team, G.me) ? '#ffd23e' : '#3ed04a'); Sound.ack('inf');
         });
@@ -2322,7 +2322,7 @@ function draw() {
     if (!e && (G.wallN || TW) && wallId(TW, wc) && G.seen[wc]) {
       const wd = WALL_BY_ID[wallId(TW, wc)];
       if (hostile(wallTm(TW, wc), G.me) || wallTm(TW, wc) === WALL_NEUTRAL) {   // (the map's own wall belongs to nobody)
-        const able = mine.filter((u) => !u.def.harvester && (u.def.weapon || u.cls === 'air'));
+        const able = mine.filter((u) => !u.def.harvester && (u.def.weapon || u.def.wing || u.cls === 'air'));
         if (able.length && !sel) return act('attackGround', () => { commandAttackGround(able, w.x, w.y); confirmMark('attack', (cellX(wc) + 0.5) * CELL, (cellY(wc) + 0.5) * CELL); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
       } else if (G.wallTeam[wc] === G.me && !mine.length && !ord) {
         return act('arrow', () => {
@@ -4643,7 +4643,7 @@ function draw() {
       Sound.ack(apcs.length ? 'veh' : 'air');
     }
     else if (act === 'dropat') { endFix(); aimDrop = own.filter((x) => x.kind === 'unit' && x.def.ferry && (x.cargo || []).length); evaCalm('Tap where to unload', 5); }
-    else if (act === 'span') { endFix(); aimSpan = own.filter((u) => u.kind === 'unit' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.cls === 'air')); evaCalm('Tap the ground to attack', 5); }
+    else if (act === 'span') { endFix(); aimSpan = own.filter((u) => u.kind === 'unit' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.wing || u.cls === 'air')); evaCalm('Tap the ground to attack', 5); }
     else if (act === 'guard') beginGuard(own.filter((u) => u.kind === 'unit' && !u.def.harvester));
     else if (act === 'stop') {
       // Stop: stay where you are, still mine (world.js commandStop). Touch screens have no Release button, so there the STOP
