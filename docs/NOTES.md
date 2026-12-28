@@ -3660,6 +3660,24 @@ The Submarine Pen builds `mbship` for the Soviets once they have a Tech Center. 
 - With two Submarines afloat and 2400 credits available, the Soviet computer can include one in its usual fleet
   on Normal or two on Hard. Easy builds none.
 
+## Allied Aircraft Carrier (friend/aircraft-carrier, #19)
+
+Single player and online use the same rules. For online battles **the server must match** the client.
+The reference is the Aircraft Carrier and its plane in [OpenRA/ra2](https://github.com/OpenRA/ra2)
+(rules and weapons). The cost here is $2,600, up from $2,000 in the mod.
+
+- The Allied Naval Yard builds `cvship` with a Tech Center. Heavy armour, 800 HP, speed 35, turn 0.9,
+  sight 7 cells, radius 18, hull 60 by 20, tz 8. It has no guns, anti-air weapons, depth charges or detection.
+- Three Carrier Jets (`cvjet`) launch about 0.6 seconds apart within 480 px (20 cells). Each has air armour,
+  75 HP, speed 160, turn 2.4, sight 2 cells and radius 7. Three HE missiles per sortie deal 80 base damage
+  each at 120 px range, 0.45 seconds apart. Jets attack ground and surface targets, even far inland.
+  Units need live sight at launch and at each shot. Orders can also target remembered structures.
+- Command the ship. Jets return when orders change or their target dies. They rearm in 12 seconds and the
+  ship replaces losses for free, one every 12 seconds. If the ship sinks its airborne jets crash. Kills
+  credit the carrier. Jets need no Airfield or unit slots. Saves and online snapshots include airborne jets.
+- With two other warships afloat and enough credits, the Allied computer can include one carrier on Normal
+  or two on Hard in its usual fleet. Easy builds none. Carriers follow hunting escorts on guard.
+
 ## Ships: Naval Yard, Submarine Pen and naval units (contributor's change by JGFortanelli, branch `friend/naval-units`, not released; owner OK'd for both modes; the server must match)
 
 - **Structures** (data.js `water: true`): Naval Yard (Allies, $1000) and Submarine Pen (Soviets, $800), 3 x 3, 1000 health, -30 power,

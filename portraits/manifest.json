@@ -1114,6 +1114,14 @@
    "src": "final",
    "v": "4dc28d4c",
    "master": "art/portraits/studio/soviets-mbship.png"
+  },
+  "allies/cvship": {
+   "file": "allies/cvship.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "30cfb525",
+   "master": "art/portraits/studio/allies-cvship.png"
   }
  },
  "removed": {

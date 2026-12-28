@@ -425,6 +425,15 @@ const UNIT_DEFS = {
     weapon: { dmg: 30, rof: 2, range: 288, wh: 'HE', proj: 'rocket', air: true, burst: 2, gap: 0.25, sound: 'redeye' },   // 288 (12 cells; 216 until the owner's notes of 2026-11-30, both modes)
     weapon2: { dmg: 80, rof: 3, range: 120, wh: 'DC', proj: 'depth', subOnly: true },
   },
+  cvship: {
+    name: 'Aircraft Carrier', cls: 'veh', naval: true, cat: 'naval', producer: 'navyard', req: ['tech'], factions: ['allies'], draw: 'ship',
+    cost: 2600, hp: 800, armor: 'heavy', speed: 35, turn: 0.9, sight: 7, r: 18, size: { len: 60, wid: 20, tz: 8 },
+    wing: { type: 'cvjet', n: 3, range: 480, replace: 12, rearm: 12 },
+  },
+  cvjet: {
+    name: 'Carrier Jet', cls: 'air', fly: 'jet', scripted: true, factions: [], cost: 0, hp: 75, armor: 'air', speed: 160, turn: 2.4, sight: 2, r: 7,
+    weapon: { dmg: 80, ammo: 3, rof: 0.45, range: 120, wh: 'HE', proj: 'missile' },
+  },
   // Submarine (Soviets): runs submerged, unseen and only hit by depth charges, until it fires (it surfaces for SUB_REVEAL s) or an
   // enemy ship with `detect` comes near. Torpedoes hit only ships and structures in the water.
   sub: {

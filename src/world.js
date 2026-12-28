@@ -1976,6 +1976,7 @@ function shipReach(u, t, w) {
   return N.nearBody[c] === b && N.near[c] <= reach;
 }
 function shipCanHit(u, t) {
+  if (u.def.wing) return wingTarget(u, t) && distTo(u, t) <= u.def.wing.range;
   if (!u.def.naval) return true;
   const w = canHit(u.def.weapon, t) ? u.def.weapon : canHit(u.def.weapon2, t) ? u.def.weapon2 : null;
   return !!w && shipReach(u, t, w);
@@ -2056,6 +2057,7 @@ function shipHunt(u) {
 function shipHuntStep(u) {
   const t = shipHunt(u);
   if (t) {
+    if (u.wing) { u.target = t; return; }
     const w = canHit(u.def.weapon, t) ? u.def.weapon : u.def.weapon2;
     if (w && distTo(u, t) <= wRange(u, w) && clearShot(u, t, w)) { u.target = t; return; }
     if (u.huntTarget !== t || (!u.dest && !u.needPath)) { u.huntTarget = t; goTo(u, t.x, t.y); }
@@ -2527,6 +2529,10 @@ function addUnit(type, team, x, y) {
   u.tface = u.face; u.born = G.t;
   if (SIMOPT.unitShape) for (let i = 0; i < UNIT_LATE.length; i++) u[UNIT_LATE[i]] = undefined;   // (one object layout for every unit: see SIMOPT)
   if (!d.harvester && !d.scripted && type !== 'pilot' && type !== 'technician') team.stats.units++;
+  if (d.wing) {
+    u.wing = Array.from({ length: d.wing.n }, () => ({ id: 0, rearm: 0, replace: 0 }));
+    u.deck = d.wing.n; u.sortie = 0; u.cd = 0;
+  }
   if (d.harvester) { u.load = 0; u.hs = 'seek'; u.hcell = -1; u.htimer = 0; }
   if (d.cls === 'air') { u.ammo = d.weapon ? d.weapon.ammo : 0; u.aam = d.weapon2 ? d.weapon2.ammo : 0; u.guns = d.gun ? d.gun.runs : 0; u.flares = flareMax(u, team); u.alt = 0; u.as = 'takeoff'; u.rt = 0; u.passT = 0; u.speedCur = 0; }
   if (d.rack) u.rack = 1;   // (the test rocket rack: drawn on the turret, also on an online copy)
@@ -2670,7 +2676,7 @@ function liveSight(side) {
   if (s) return s;
   s = liveSightOf.m[ally] = new Uint8Array(NCELLS);
   for (const e of G.entities) {
-    if (!e.alive || !e.def || e.def.scripted || e.inHouse || !alliedSides(e.team, side)) continue;
+    if (!e.alive || !e.def || (e.def.scripted && !e.carrier) || e.inHouse || !alliedSides(e.team, side)) continue;
     let rad = sightOf(e);
     if (!rad) continue;
     const sh = G.hgt ? standH(e) : null;
@@ -2708,7 +2714,7 @@ function clearShot(a, t, w) {
   }
   return true;
 }
-function canTarget(u, t) { return canHit(u.def.weapon, t) || canHit(u.def.weapon2, t); }
+function canTarget(u, t) { return u.def.wing ? wingTarget(u, t) : canHit(u.def.weapon, t) || canHit(u.def.weapon2, t); }
 
 // Who is where, in buckets of GRID_CELLS cells, rebuilt at the start of every step (update): target
 // searches look only at the buckets within reach instead of at every entity on the map. Not saved or
@@ -3695,6 +3701,7 @@ function setGuard(u, x, y) {
 // see further), ground units a little past theirs, and long-range guns (Artillery, V2) as far as
 // they can shoot. The placement ring shows the same distance.
 function guardReach(u) {
+  if (u.def.wing) return u.def.wing.range;
   const sight = u.def.sight * CELL, w = u.def.weapon;
   if (u.cls === 'air') return sight * (u.def.fly === 'jet' ? 1.6 : 1);
   return w && wRange(u, w) > sight ? wRange(u, w) : sight * 1.6;
@@ -4539,7 +4546,7 @@ function impact(kind, x, y, inAir, h) {
 // Veterancy (VET in data.js). Only armed units that cost something earn ranks; structures never do.
 // A weapon's reach for this unit: longer with each rank (VET.range). Buildings have no rank.
 function wRange(u, w) { return u.type === 'mbship' ? w.range : w.range * VET.range[u.rank || 0]; }   // NAV_NEAR ends at 16 cells
-function gainsRank(u) { return u.kind === 'unit' && u.def.cost > 0 && !u.def.scripted && !u.def.harvester && !!(u.def.weapon || u.def.weapon2 || u.def.gun); }
+function gainsRank(u) { return u.kind === 'unit' && u.def.cost > 0 && !u.def.scripted && !u.def.harvester && !!(u.def.weapon || u.def.weapon2 || u.def.gun || u.def.wing); }
 function promote(u, quiet) {   // (quiet, R4: earned by a kill its side did not see: the rank, without the ring and the line)
   if (G.remote || !u.alive || !gainsRank(u)) return;
   let r = u.rank || 0;
@@ -4746,11 +4753,16 @@ function bountyText(side, x, y, n) {
 }
 const KILL_BOUNTY = 0.1;   // share of a destroyed unit's or building's cost paid to the side that destroyed it
 function kill(e, attacker, wh, from) {
+  if (attacker && attacker.carrier) attacker = G.byId.get(attacker.carrier) || attacker;
   if (e.inHouse) leaveHouse(e);   // (falls in the doorway)
   // (R2: every side's live sight taken while the one dying still sees, so its marks count as seen by its own side and by those
   // watching: aftermath.js a.sa, netcore ev._sa; the cache holds it for this 0.25 s window)
   if (G.mem && !G.remote && G.teams) for (const t of G.teams) if (t) liveSight(t.id);
   e.alive = false;
+  if (e.wing) for (const slot of e.wing) {
+    const jet = G.byId.get(slot.id);
+    if (jet && jet.alive) kill(jet);
+  }
   if (e.kind === 'bld' && e.type === 'refinery') ptRefinery(e, attacker);   // (the playtest record, rank.js)
   if (e.flight && e.flight.strike) casLost(e);   // (a Close Air Support plane shot down)
   if (e.flight && e.flight.key === 'supply') supplyLost(e);   // (a Supply plane shot down before its drop: income.js)
@@ -5341,6 +5353,98 @@ function recoverPilot(u) {
 // ---------------------------------------------------------------------------
 // Unit behaviour
 // ---------------------------------------------------------------------------
+// Only airborne planes are entities. A slot holds its plane ID, a rearm timer or a
+// replacement timer. Deck crews rearm in parallel but replace only one loss at a time.
+function serviceWing(u, dt) {
+  let replacing = null;
+  u.deck = 0;
+  for (const slot of u.wing) {
+    if (slot.id) {
+      const jet = G.byId.get(slot.id);
+      if (jet && jet.alive) continue;
+      slot.id = 0;
+      slot.replace = u.def.wing.replace;
+    }
+    // An earlier loss keeps its place even if a lower-numbered slot is lost.
+    if (slot.replace > 0 && (!replacing || slot.replace < replacing.replace)) replacing = slot;
+    slot.rearm = Math.max(0, slot.rearm - dt);
+    if (!slot.replace && !slot.rearm) u.deck++;
+  }
+  if (replacing) {
+    replacing.replace = Math.max(0, replacing.replace - dt);
+    if (!replacing.replace) u.deck++;
+  }
+}
+
+function wingTarget(u, t) {
+  return t && t.alive && t.cls !== 'air' && !t.inHouse && !camoHidden(t, u.team) &&
+    !fogUnitHidden(u.team, t) && canHit(UNIT_DEFS[u.def.wing.type].weapon, t);
+}
+
+function launchWing(u, t, dt) {
+  const w = u.def.wing;
+  if (u.order.type === 'attack') { fogResolve(u); t = u.order.target; }
+  if (!wingTarget(u, t)) {
+    if (u.order.type === 'attack') {
+      if (fogUnitHidden(u.team, t)) fogLoseUnit(u);
+      else setGuard(u);
+    }
+    u.target = null;
+    return;
+  }
+  if (u.order.type === 'attack' && t.kind === 'unit') u.order.seen = { x: t.x, y: t.y };
+  if (distTo(u, t) > w.range) {
+    if (u.order.type !== 'attack' && (u.cstance === 'hold' || u.order.type !== 'hunt')) { u.target = null; return; }
+    if (!u.needPath && (!u.dest || Math.hypot(u.dest.x - t.x, u.dest.y - t.y) > CELL * 2)) goTo(u, t.x, t.y);
+    followPath(u, dt);
+    return;
+  }
+  u.dest = u.path = null;
+  u.needPath = false;
+  if (!u.deck || u.cd > 0) return;
+  const slot = u.wing.find((s) => !s.id && !s.rearm && !s.replace);
+  const j = addUnit(w.type, teamOf(u), u.x, u.y);
+  slot.id = j.id;
+  u.deck--;
+  u.cd = 0.6;
+  j.carrier = u.id;
+  j.sortie = u.sortie;
+  j.target = t;
+  j.face = u.face;
+  j.alt = u.def.size.tz;
+  j.cd = 0;
+}
+
+function updateCarrierJet(j, dt) {
+  const ship = G.byId.get(j.carrier);
+  if (!ship || !ship.alive) { kill(j); return; }
+  const t = fogNow(j.team, j.target);
+  if (j.ammo && j.sortie === ship.sortie && t && ship.target && ship.target.id === t.id && wingTarget(ship, t)) {
+    j.target = t;
+    j.alt = Math.min(JET_ALT, j.alt + 48 * dt);
+    flyJet(j, t.x, t.y, dt);
+    const w = j.def.weapon;
+    if (!t.ghost && j.cd <= 0 && distTo(j, t) <= w.range) {
+      fireWeapon(j, w, t);
+      j.ammo--;
+      j.cd = w.rof;
+    }
+    return;
+  }
+  j.target = null;
+  // Slow down through the turn so a moving deck cannot trap the jet in an orbit.
+  const d = dist(j, ship), h = ship.def.size.tz;
+  j.speedCur = Math.min(j.speedCur, Math.max(48, d));
+  j.alt = Math.max(h, Math.min(j.alt, h + d * 0.35));
+  flyJet(j, ship.x, ship.y, dt);
+  if (dist(j, ship) <= 12) {
+    const slot = ship.wing.find((s) => s.id === j.id);
+    slot.id = 0;
+    slot.rearm = ship.def.wing.rearm;
+    j.alive = false;
+  }
+}
+
 function updateUnit(u, dt) {
   u.cd = Math.max(0, u.cd - dt); u.cd2 = Math.max(0, u.cd2 - dt); u.fireT = Math.max(0, u.fireT - dt);
   if (u.twinNext && G.t >= u.twinNext) {   // the second barrel of a staggered twin gun
@@ -5356,6 +5460,8 @@ function updateUnit(u, dt) {
   u.moving = false;
   tickBurst(u, dt);
   tickStrafe(u, dt);
+  if (u.wing) serviceWing(u, dt);
+  if (u.carrier) { jetAbove(u, () => updateCarrierJet(u, dt)); return; }
   if (u.cls === 'air' && u.def.fly === 'jet') { jetAbove(u, () => (u.def.scripted ? updateFlight(u, dt) : updateAir(u, dt))); return; }
   if (u.def.scripted) { updateFlight(u, dt); return; }
   if (u.chute > 0) { u.chute -= dt; if (u.chute <= 0) landChute(u); return; }
@@ -5406,6 +5512,12 @@ function updateUnit(u, dt) {
       } else u.target = o.target;
     } else if (o.type !== 'move' && u.cstance === 'holdfire' && !explicitFire(u)) {
       u.target = null;   // (Hold Fire: nothing unless told)
+    } else if (u.wing && o.type !== 'move') {
+      // Search from the air, without the hull's water reach or line of fire.
+      const src = { kind: 'unit', cls: 'air', team: u.team, x: u.x, y: u.y, def: UNIT_DEFS[u.def.wing.type] };
+      if (!u.target) u.target = acquire(src, u.def.wing.range, [src.def.weapon], (e) => wingTarget(u, e));
+      if (!u.target && o.type === 'hunt' && u.cstance !== 'hold') shipHuntStep(u);
+      else if (!u.target && o.type === 'guard' && !u.dest && !u.needPath && Math.hypot(u.x - o.x, u.y - o.y) > CELL) goTo(u, o.x, o.y);
     } else if (o.type !== 'move') {
       // Stance (setStance): Hold Position only within its weapons' reach; Aggressive follows further.
       const stHold = u.cstance === 'hold' && !explicitFire(u), stAgg = u.cstance === 'aggressive' && o.type === 'guard' && !o.hold;
@@ -5466,7 +5578,8 @@ function updateUnit(u, dt) {
   if (o.type === 'move') {
     if (followPath(u, dt) && !u.needPath && !(u.homeward && recoverPilot(u)) && !u.homeward) { const drop = o.drop; setGuard(u); if (drop) commandUnload([u]); }   // (drop: UNLOAD AT, commandUnloadAt)
   } else if (u.target) {
-    engage(u, u.target, dt);
+    if (u.wing) launchWing(u, u.target, dt);
+    else engage(u, u.target, dt);
   } else if (u.waitLeader > G.t) {
     // holding for the squad's leader (aiLeader): stays put, fights if anything turns up
   } else {
@@ -8117,7 +8230,7 @@ function sightOf(e) {
 // Both sides uncover the map the same way, each into its own G.fog; only G.seen is drawn.
 function revealAround() {
   for (const e of G.entities) {
-    if (!e.alive || (e.def && e.def.scripted)) continue;   // support planes reveal nothing on the way (see damage)
+    if (!e.alive || (e.def && e.def.scripted && !e.carrier)) continue;   // support planes reveal nothing on the way (see damage)
     let rad = sightOf(e);
     const sh = G.hgt ? standH(e) : null;
     if (sh) rad += HG_SIGHT * sh / HG_MAX;   // from a hilltop, further
@@ -8299,7 +8412,7 @@ const STANCES = ['aggressive', 'guard', 'hold', 'holdfire'];
 const stanceOf = (u) => u.cstance || 'guard';
 const stanceKeeps = (u) => u.cstance === 'hold' || u.cstance === 'holdfire';
 const explicitFire = (u) => u.order.type === 'attack' || (u.order.type === 'guard' && !!u.order.amove) || (u.order.type === 'hunt' && !!u.manual);
-const holdReach = (u) => Math.max(u.def.weapon ? wRange(u, u.def.weapon) : 0, u.def.weapon2 ? wRange(u, u.def.weapon2) : 0);
+const holdReach = (u) => u.def.wing ? u.def.wing.range : Math.max(u.def.weapon ? wRange(u, u.def.weapon) : 0, u.def.weapon2 ? wRange(u, u.def.weapon2) : 0);
 function setStance(units, stance) {
   if (!Array.isArray(units) || !STANCES.includes(stance)) return;
   for (const u of units) {
@@ -8342,7 +8455,10 @@ function controlTidy(team) {
   if (team.isAI) return;
   for (const u of unitsOf(team.id)) { if (u.manual && u.reserve) u.reserve = false; if (u.staged && playerHeld(u)) u.staged = false; }
 }
-function takeOver(u, from) { if (!G.teams[u.team].isAI) { u.manual = true; u.manualFrom = from; u.reserve = false; u.staged = false; u.idleSince = undefined; } }
+function takeOver(u, from) {
+  if (u.wing) u.sortie++;   // recall even when the new order names the same target
+  if (!G.teams[u.team].isAI) { u.manual = true; u.manualFrom = from; u.reserve = false; u.staged = false; u.idleSince = undefined; }
+}
 // A task the game ended on its own (nothing known to hunt, a route given up): an auto unit goes back to wait at the base; a
 // held one stays the player's and waits where it is for its next order (so does one on a hold stance).
 function standDown(u) {
@@ -8482,7 +8598,7 @@ function trailArmy(u, o) {
 // the spot like a Guard order once there. A Guard with hold, so the auto logic (Auto Attack, base defence, the Ally
 // button) leaves them be.
 // Armed aircraft go too: a Guard on the spot (as commandGuard), so they fly there, fight whatever is about it and stay.
-const canAttackMove = (u) => u.alive && u.kind === 'unit' && !u.def.harvester && !u.def.lift && !u.def.scripted && !u.inHouse && !u.chute && !!(u.def.weapon || u.def.demo);
+const canAttackMove = (u) => u.alive && u.kind === 'unit' && !u.def.harvester && !u.def.lift && !u.def.scripted && !u.inHouse && !u.chute && !!(u.def.weapon || u.def.wing || u.def.demo);
 function commandAttackMove(units, x, y) {
   const air = units.filter((u) => canAttackMove(u) && u.cls === 'air');
   if (air.length) commandGuard(air, x, y);

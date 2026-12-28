@@ -120,6 +120,21 @@ const out = {};
       r.underBridge = { piers: bridgePiers(br).length, crossed: Math.hypot(s2.x - to.x, s2.y - to.y) < CELL * 2, hitPier };
       s2.alive = false; break;
     }
+    // A working Allied yard still needs a Tech Center. Give the fleet its two escorts and
+    // let the Normal computer place the order, then follow it through production.
+    r.carrierGate = !available(me, 'cvship');
+    addBuilding('tech', me, cy0.cx + 4, cy0.cy).buildT = 1;
+    addBuilding('power', me, cy0.cx + 4, cy0.cy + 4).buildT = 1;
+    r.carrierGate = r.carrierGate && available(me, 'cvship') && !available(me, 'cvjet');
+    const faction = me.faction;
+    me.faction = 'soviets';
+    r.carrierAlliesOnly = !available(me, 'cvship');
+    me.faction = faction;
+    addUnit('destroyer', me, far.x, far.y);
+    step(1);
+    aiFleet(me, { navyard: 1, tech: 1 }, me.credits, false);
+    step(70);
+    r.aiBuiltCarrier = unitsOf(0).some((u) => u.type === 'cvship' && u.deck === 3);
     // The yard destroyed: no rubble on the water, side keeps going.
     kill(yard, null); step(1);
     r.yardGone = !yard.alive;
@@ -315,6 +330,95 @@ function battleshipChecks() {
   return r;
 }
 out.mbship = headless.load().get(`Math = Object.create(Math); (${battleshipChecks})()`);
+// Use a separate Twin Lakes battle for the wing so there are no other spotters or warships.
+// Find a land target beyond the shipReach flood but inside the carrier's 20-cell launch range.
+{
+  const ctx = headless.load();
+  out.wing = JSON.parse(vm.runInContext(`(() => {
+    newWorld('allies', 'normal', 7, 0, false, 'twinlakes');
+    G.me = 0;
+    for (const t of G.teams) { t.isAI = t.auto = false; t.credits = 1e6; }
+    const me = G.teams[0], foe = G.teams[1], N = navCells(), big = N.sizes.indexOf(Math.max(...N.sizes.slice(1)));
+    let launch, inland, move;
+    for (let c = 0; c < NCELLS && !launch; c++) {
+      if (N.body[c] !== big || !navFree(c)) continue;
+      const x = cellX(c), y = cellY(c);
+      for (const [dx, dy] of DIRS8.slice(0, 4)) {
+        const tx = x + 18 * dx, ty = y + 18 * dy, d = idx(tx, ty), m = idx(x - 6 * dx, y - 6 * dy);
+        if (!inMap(tx, ty) || !freeCell(d) || N.near[d] <= NAV_NEAR || N.body[m] !== big || !navFree(m)) continue;
+        const p = cellCenter(d);
+        if (G.entities.some(e => e.alive && Math.hypot(e.x - p.x, e.y - p.y) < 12 * CELL)) continue;
+        launch = cellCenter(c); inland = p; move = cellCenter(m); break;
+      }
+    }
+    const r = {};
+    let ship = addUnit('cvship', me, launch.x, launch.y);
+    const jets = () => unitsOf(0).filter((u) => u.type === 'cvjet');
+    const until = (seconds, condition) => {
+      for (let i = 0; i < seconds * 30; i++) {
+        update(1 / 30);
+        if (condition && condition()) return true;
+      }
+      return false;
+    };
+    const air = addUnit('heli', foe, launch.x, launch.y);
+    const sub = addUnit('sub', foe, move.x, move.y);
+    commandAttack([ship], air);
+    commandAttack([ship], sub);
+    r.refused = ship.order.type !== 'attack' && !canTarget(ship, air) && !canTarget(ship, sub);
+    air.alive = sub.alive = false;
+    let tank = addUnit('htank', foe, inland.x, inland.y);
+    tank.hp = tank.maxHp = 1e5;   // keep the same order alive through several sorties
+    setStance([tank], 'holdfire');
+    commandAttack([ship], tank);
+    r.hidden = !until(3, () => jets().length) && tank.hp === tank.maxHp && !sideSees(0, tank);
+    G.sweeps = [{ team: 0, x: tank.x, y: tank.y, r: 3, until: G.t + 180 }];
+    setGuard(ship, ship.x, ship.y);
+    setStance([ship], 'holdfire');
+    until(1);
+    r.holdFire = sideSees(0, tank) && !jets().length;
+    setStance([ship], 'guard');
+    commandAttack([ship], tank);
+    const launched = [];
+    until(4, () => {
+      if (jets().length > launched.length) launched.push(G.t);
+      return launched.length === 3;
+    });
+    SaveGame.adopt(SaveGame.freeze(G), MAP);
+    ship = G.byId.get(ship.id);
+    tank = G.byId.get(tank.id);
+    const first = jets();
+    r.saveInFlight = ship.wing.every((s) => first.some((j) => j.id === s.id && j.carrier === ship.id && j.target === tank));
+    r.launch = first.length === 3 && !ship.deck && launched.slice(1).every((t, i) => Math.abs(t - launched[i] - 0.6) < 0.08);
+    r.inlandStrike = until(15, () => tank.hp < tank.maxHp && first.every((u) => u.ammo === 0));
+    r.returned = until(15, () => !jets().length);
+    const timers = ship.wing.map((s) => s.rearm);
+    SaveGame.adopt(SaveGame.freeze(G), MAP);
+    ship = G.byId.get(ship.id);
+    tank = G.byId.get(tank.id);
+    r.saveOnDeck = ship.wing.every((s, i) => !s.id && s.rearm > 0 && s.rearm === timers[i]);
+    const landed = G.t;
+    r.relaunch = until(16, () => jets().length === 3) && G.t - landed >= 11.9;
+    const loss = G.t;
+    for (const jet of jets().slice(1)) kill(jet, tank);
+    commandMove([ship], move.x, move.y);
+    r.recalled = until(10, () => !jets().length) && Math.hypot(ship.x - launch.x, ship.y - launch.y) > CELL;
+    const funds = G.teams[0].credits;
+    const firstReplacement = until(18, () => ship.deck === 2);
+    r.replaced = firstReplacement && until(14, () => ship.deck === 3) && Math.abs(G.t - loss - 24) < 0.1 && G.teams[0].credits === funds;
+    commandAttack([ship], tank);
+    let dry = false;
+    r.sailedIntoRange = until(18, () => {
+      if (!N.cells[cellOfPos(ship.x, ship.y)]) dry = true;
+      return jets().length === 3;
+    }) && !dry && distTo(ship, tank) <= 20 * CELL;
+    const wing = jets();
+    kill(ship, null);
+    until(2);
+    r.sunk = wing.length === 3 && wing.every((u) => !u.alive) && !jets().length;
+    return JSON.stringify(r);
+  })()`, ctx));
+}
 // The computer: a 1 v 1 on its own, both sides computer.
 {
   const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
@@ -340,10 +444,12 @@ out.mbship = headless.load().get(`Math = Object.create(Math); (${battleshipCheck
 }
 console.log(JSON.stringify(out, null, 1));
 const want = ['yardAfterPower', 'placeWater', 'placeLandRefused', 'yardPlaced', 'queue', 'built', 'inlandStaysWet', 'subHiddenFar', 'rifleCannotHitSub', 'torpedoNaval', 'subSpotted', 'subSunk',
-  'cannotReachFoeYard', 'unloadAtSeaRefused', 'landedOnLand', 'unloadAtInlandRefused', 'unloadAtOrder', 'unloadAtNear', 'forgedRefused', 'sunkWithCargo', 'yardGone'];
+  'carrierGate', 'carrierAlliesOnly', 'aiBuiltCarrier', 'cannotReachFoeYard', 'unloadAtSeaRefused', 'landedOnLand', 'unloadAtInlandRefused', 'unloadAtOrder', 'unloadAtNear', 'forgedRefused', 'sunkWithCargo', 'yardGone'];
 const bad = want.filter((k) => out[k] !== true);
 for (const [k, ok] of Object.entries(out.mbship)) if (ok !== true) bad.push('mbship.' + k);
+for (const [key, pass] of Object.entries(out.wing)) if (!pass) bad.push('wing.' + key);
 if (out.dryCells || out.ferryDry || out.ferryAboard !== 8 || out.ferryVehicles !== 2 || out.ferryUnloaded !== 8 || out.unloadAtLanded !== 3 || out.yardNeeds.some(Boolean)) bad.push('ferry/dry/needs');
 if (typeof out.underBridge === 'object' && (!out.underBridge.crossed || out.underBridge.hitPier || !out.underBridge.piers)) bad.push('underBridge');
 if (out.ai.err || (out.ai.plans.some((p) => p && p.ok) && (!out.ai.everSeen.yards || !out.ai.everSeen.ships))) bad.push('ai');   // (on a map where its water reaches no enemy the computer builds no yard)
 console.log(bad.length ? 'FAIL ' + bad.join(', ') : 'PASS');
+if (bad.length) process.exitCode = 1;

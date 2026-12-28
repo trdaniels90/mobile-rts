@@ -129,3 +129,7 @@ units. The torpedo and depth-charge sounds are synthesized in `src/audio.js`.
 
 The Missile Battleship's voxel model and Portrait Studio model were made with OpenAI Codex for this game. Its ship and missile figures
 come from OpenRA's Red Alert rules (CA, MSUB and SubMissile, including the Versus values).
+
+The Allied Aircraft Carrier and Carrier Jet use original voxel models and a portrait designed in code with OpenAI Codex
+for this game (`src/models.js` and `tools/portrait-studio/models/cvship_hd.py`). The balance reference is the carrier
+and its aircraft in [OpenRA's RA2 mod](https://github.com/OpenRA/ra2) (rules and weapons), with a custom carrier cost.
