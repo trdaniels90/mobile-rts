@@ -796,7 +796,7 @@
   }
   // Veterancy: one gold chevron per rank at the unit's lower right; an elite unit wears a star.
   function drawRank(g, e) {
-    const r = e.cls === 'inf' ? Math.round(e.def.r * INF_SCALE * UNITVIS.infK()) : e.def.r, [ux, uy] = unitSpot(e), x = Math.round(ux + r - 1), y0 = Math.round(uy + (e.cls === 'inf' ? -2 : r - 2));
+    const r = e.cls === 'inf' ? Math.round(e.def.r * INF_SCALE * UNITVIS.infK()) : selR(e.def), [ux, uy] = unitSpot(e), x = Math.round(ux + r - 1), y0 = Math.round(uy + (e.cls === 'inf' ? -2 : r - 2));
     if (e.rank >= VET.at.length) {
       g.fillStyle = '#000'; g.fillRect(x - 3, y0 - 3, 7, 7);
       g.fillStyle = '#ffd65a'; g.fillRect(x - 2, y0, 5, 1); g.fillRect(x, y0 - 2, 1, 5); g.fillRect(x - 1, y0 - 1, 3, 3);
@@ -1613,7 +1613,7 @@ function draw() {
           drawHealth(v, e, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(48, e.w * CELL - 8));
           if (sel && e.def.crew && alliedSides(e.team, G.me)) drawCrew(v, e, bx);
         } else {
-          const inf = e.cls === 'inf', ik = inf ? visK : 1, r = inf ? Math.round(e.def.r * INF_SCALE * ik) + 2 : e.def.r + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE * ik : 3);   // (brackets round what is drawn)
+          const inf = e.cls === 'inf', ik = inf ? visK : 1, r = inf ? Math.round(e.def.r * INF_SCALE * ik) + 2 : selR(e.def) + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE * ik : 3);   // (brackets round what is drawn)
           if (sel) brackets(v, xx - r, yy - r - (inf ? 3 : 0), xx + r, yy + r + (inf ? 2 : 0));
           drawHealth(v, e, xx, yy - r - (inf ? 7 : 5), Math.max(10, r * 2));
         }
@@ -2100,6 +2100,7 @@ function draw() {
     return [Math.min(...xs), Math.min(...ys) - CELL * 0.8 * VK - L, Math.max(...xs), Math.max(...ys) - L];
   }
   // A unit on the view plane, raised by its height and h more.
+  const selR = (d) => (d.wing ? d.size.len / 3 : d.r);   // the size brackets, health bar and taps go by (the carrier is far longer than its radius)
   const unitSpot = (e, h) => toView(...liftPt(e.x, e.y, (e.alt || 0) + (h || 0) + (e.cls === 'air' ? gLift(e.x, e.y) : standLift(e.x, e.y, e.def && e.def.naval))));   // (on a ramp: look.js)
   function pick(wx, wy, slop) {
     const [X, Y] = toView(...hillPt(wx, wy)), infK = UNITVIS.infK();   // (the tap's spot: s2w gives the point on the raised ground)
@@ -2114,7 +2115,7 @@ function draw() {
       } else {
         // (soldiers drawn larger, art.js UNITVIS: the tap finds them where they are seen; input only, nothing in the battle changes)
         const ik = e.cls === 'inf' ? infK : 1, [ex, ey] = unitSpot(e, e.cls === 'inf' ? 3 * ik : 0);
-        d = rank = Math.max(0, Math.hypot(X - ex, Y - ey) - e.def.r * ik);
+        d = rank = Math.max(0, Math.hypot(X - ex, Y - ey) - selR(e.def) * ik);
       }
       if (d <= slop && rank < bd) { bd = rank; best = e; }
     }
