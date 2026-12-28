@@ -770,6 +770,36 @@ function destroyerModel(pal) {
   m.box(14, -0.5, 6, 15, 0.5, 9, C.steel, M_METAL);                              // jack staff at the bow
   return m;
 }
+// Missile Battleship (Soviets): a deep armoured hull, the bridge stepped back behind two pairs of fixed launch tubes.
+function missileBattleshipModel(pal) {
+  const m = new VModel(-27, -10, 27, 10, 26);
+  shipHull(m, -25, 25, 8, 5, 15, pal, 2);
+  m.paint(-25, -8, 1, 25, 8, 5, (x, y, z, c) => c === rgbInt(SHIP.hull) ? SHIP.hullD : undefined);
+  m.box(-20, -5, 5, -11, 5, 8, SHIP.hull, M_METAL);                            // engine casing and raked funnel
+  for (let z = 8; z < 16; z++) m.cylZ(-15 - Math.floor((z - 8) / 3), 0, z, z + 1, 3, z >= 14 ? C.black : z === 12 ? pal.main : C.steel, M_METAL);
+  for (const y of [-5, 5]) m.cylZ(-22, y, 5, 7, 1.2, SHIP.boot, M_METAL);       // stern bollards
+  m.box(-11, -6, 5, 0, 6, 11, C.steel, M_METAL);                               // bridge wings and wraparound windows
+  m.box(-6, -6, 9, 0, 6, 11, C.glass, M_GLASS);
+  m.box(-12, -7, 11, 1, 7, 12, pal.main, M_METAL);
+  m.box(-10, -4, 12, -2, 4, 16, C.wallD, M_MATTE);
+  m.box(-6, -4, 14, -2, 4, 16, C.glass, M_GLASS);
+  m.box(-11, -5, 16, -1, 5, 18, pal.main, M_METAL);
+  for (const y of [-3, 2]) m.line(-8, y, 18, -7, 0, 23, C.steel, M_METAL);       // tripod mast and radar bar
+  m.line(-4, 0, 18, -7, 0, 23, C.steel, M_METAL);
+  m.box(-8, -4, 23, -6, 4, 24, C.wallD, M_METAL);
+  m.set(-7, 0, 24, pal.light, M_GLOW);
+
+  // Mouth centres (forward, sideways, height) for muzzle in world.js. The higher pair fires over the bow pair.
+  for (const [x, y, z] of [[20, -3, 13], [20, 3, 13], [11, -5, 16], [11, 5, 16]]) {
+    m.box(x - 9, y - 2, 5, x - 4, y + 2, z - 5, SHIP.hullD, M_METAL);          // fixed cradle
+    for (let i = 0; i < 10; i++) {
+      const band = i === 2 || i === 8;
+      m.cylX(x - i - 1, x - i, y, z - Math.floor(i / 2), band ? 2.3 : 2.1, band ? pal.main : i < 2 ? C.white : C.steel, M_METAL);
+    }
+    m.cylX(x - 1, x, y, z, 1.2, C.black, M_MATTE);
+  }
+  return m;
+}
 // Submarine (Soviets): a long black cigar of a hull, low in the water, a tall sail (conning tower) with a periscope and the side's
 // colour on its top, diving planes on the sail and at the stern, a screw guard.
 function subModel(pal) {
@@ -844,6 +874,7 @@ function shipTurret(pal, type) {
   return m;
 }
 function shipModel(pal, type) {
+  if (type === 'mbship') return missileBattleshipModel(pal);
   return type === 'gunboat' ? gunboatModel(pal) : type === 'destroyer' ? destroyerModel(pal) : type === 'sub' ? subModel(pal) : type === 'lcu' ? lcuModel(pal) : lstModel(pal);
 }
 // A ship with its turret set on it (cameos, the sinking ship).

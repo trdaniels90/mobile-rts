@@ -427,3 +427,9 @@ def _p27g(name):
         return bldg27g.DETAIL[name](parent, objs)
     return run
 for _n in ('allies_tech', 'allies_supplypad', 'allies_navyard'): DETAIL[_n] = _p27g(_n)
+
+
+def detail_mbship(parent, objs):
+    import mbship_hd
+    return mbship_hd.build(parent, objs)
+DETAIL['mbship'] = detail_mbship

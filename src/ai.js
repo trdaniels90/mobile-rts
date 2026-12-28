@@ -1348,7 +1348,7 @@ function aiRebuild(team, c) {
 // of its start that an enemy base lies near (within NAVAL_FOE cells of that water). With one, after its first War Factory and
 // second refinery it builds a Naval Yard or Submarine Pen there (aiNavalNext); when no spot is in reach of its buildings yet, up
 // to NAVAL_CREEP Power Plants go up on the side nearest the water first (aiCreepSpot). Then it keeps a small fleet (aiFleet):
-// Gunboats and Destroyers (Allies) or Submarines (Soviets), waiting by the yard until NAVAL_SAIL are ready, then hunting whatever
+// Gunboats and Destroyers (Allies) or Submarines and Missile Battleships (Soviets), waiting by the yard until NAVAL_SAIL are ready, then hunting whatever
 // they can reach from the water. No Transports.
 const NAVAL_BODY = 300, NAVAL_REACH = 32, NAVAL_FOE = 14, NAVAL_ISLE = 40, NAVAL_CREEP = 4, NAVAL_SAIL = 3;
 // Which piece of land each cell is on (0: water): kept per battle off G (not saved), for telling islands apart.
@@ -1479,7 +1479,12 @@ function aiFleet(team, c, money, capped) {
   const foeShips = aiSeenCount(team, 'ships', enemyUnitsOf(team.id).filter((u) => u.def.naval && !camoHidden(u, team.id) && sideSees(team.id, u)).length);   // (R2: as many as it has seen lately)
   // (The big navy is not held back by the land army's cap: on Twin Isles the sea is the battlefield.)
   if ((!capped || big) && money > 700 && !(team.queues.naval || []).length && fleet.length < want + Math.min(3, foeShips)) {
-    const pick = team.faction === 'soviets' ? 'sub' : Math.random() < (big ? 0.75 : foeShips ? 0.6 : 0.4) ? 'destroyer' : 'gunboat';
+    let pick;
+    if (team.faction === 'soviets') {
+      const cap = dk === 'hard' ? 2 : dk === 'normal' ? 1 : 0;
+      pick = cap && money >= UNIT_DEFS.mbship.cost && fleet.filter((u) => u.type === 'sub').length >= 2 &&
+        fleet.filter((u) => u.type === 'mbship').length < cap && available(team, 'mbship') ? 'mbship' : 'sub';
+    } else pick = Math.random() < (big ? 0.75 : foeShips ? 0.6 : 0.4) ? 'destroyer' : 'gunboat';
     if (available(team, pick)) startProduction(team, pick);
   }
   const home = buildingsOf(team.id).find((b) => b.type === yard);

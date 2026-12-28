@@ -108,6 +108,7 @@ SUBJECTS = {
     'allies/gunboat':  dict(V, model='gunboat_hd', az=48, el=20, fill=(0.74, 0.58), trim=0.01, fitz=9.0),
     'allies/lst':      dict(V, model='lst_hd', az=46, el=24, fill=(0.74, 0.6), trim=0.01, fitz=12.0),   # (higher: the open well deck reads)
     'soviets/sub':     dict(V, model='sub_hd', az=48, el=18, fill=(0.76, 0.5), trim=0.01, fitz=9.0, xrim=[(0.95, -0.7, 0.3, 3.3, 2, (0.7, 0.83, 1.0))]),   # surfaced, decks awash; the masts rise into the margin
+    'soviets/mbship':  dict(V, blend=[], detail='mbship', az=52, el=19, fill=(0.71, 0.59), trim=0.01, fitz=18, denoise=False, bounces=2),
     'soviets/lcu':     dict(V, model='lcu_hd', az=44, el=24, fill=(0.7, 0.56), trim=0.01, fitz=14.0),   # (higher: the well deck reads)
     # Phase 2.6 (agent A): the Allied Priority 2 structures (models/bldg26a.py, on STRUCTURES in src/models.js, mirrored to the battlefield's side)
     'allies/dome':     dict(B_, blend=[], detail='allies_dome', el=26, fill=(0.8, 0.78)),
@@ -294,7 +295,8 @@ ramp.color_ramp.elements[1].position = 0.62; ramp.color_ramp.elements[1].color =
 e = ramp.color_ramp.elements.new(0.85); e.color = (0.16, 0.17, 0.19, 1)
 wl.new(ramp.outputs['Color'], bgn.inputs['Color']); bgn.inputs['Strength'].default_value = 0.42
 catcher.hide_render = False; catcher.location = (mid.x, mid.y, lo.z); catcher.is_shadow_catcher = True
-sc.render.film_transparent = True; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True
+sc.render.film_transparent = True; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = C.get('denoise', True)
+if 'bounces' in C: sc.cycles.max_bounces = C['bounces']
 sc.view_settings.view_transform = 'Standard'; sc.view_settings.look = 'None'   # (the approved materials were tuned in Standard)
 sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
 sc.render.filepath = os.path.join(tmp, 'subject.png'); bpy.ops.render.render(write_still=True)

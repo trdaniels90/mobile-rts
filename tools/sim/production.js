@@ -183,6 +183,18 @@ async function one(faction) {
       updatePower();
       const yards = [...new Set(naval.map((k) => UNIT_DEFS[k].producer))];
       for (const y of yards) { if (!canPlace(me, y, spot.x, spot.y, 0)) { bad('could not place ' + y + ' in the water'); continue; } const yd = addBuilding(y, me, spot.x, spot.y); yd.buildT = 1; }
+      // Supply each ship's prerequisites in this fresh battle too (the Missile Battleship needs a Tech Center).
+      for (const req of new Set(naval.flatMap((k) => UNIT_DEFS[k].req || []))) {
+        if (hasBuilt(me, req)) continue;
+        let built = false;
+        for (let y = 1; y < MAP && !built; y++) for (let x = 1; x < MAP; x++) {
+          if (!canPlace(me, req, x, y, 1)) continue;
+          addBuilding(req, me, x, y).buildT = 1;
+          built = true;
+          break;
+        }
+        if (!built) bad('could not place ' + req + ' for ship production');
+      }
       step(1);
       const spawned = [], realSpawn = spawnUnit;
       window.spawnUnit = function (team, type, from) { const u = realSpawn(team, type, from); if (u && team.id === 0) spawned.push(u); return u; };

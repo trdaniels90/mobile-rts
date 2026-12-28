@@ -2916,7 +2916,9 @@ function lowSeen(team, viewer) {
 const lowSeenAt = {};
 // (R4) Did the killer's side see this death? Its spot in the side's live sight (a structure: any of its cells), not camouflaged.
 function killSeen(team, e) {
-  if (!FOG_SIGHTED || !G.mem || G.remote || !e) return true;
+  return !FOG_SIGHTED || !G.mem || G.remote || !e || inLiveSight(team, e);
+}
+function inLiveSight(team, e) {
   if (camoHidden(e, team)) return false;
   return e.kind === 'bld' || e.kind === 'house' ? bldLive(liveSight(team), e) : !!liveSight(team)[cellOfPos(Math.max(0, Math.min(WORLD - 1, e.x)), Math.max(0, Math.min(WORLD - 1, e.y)))];
 }
@@ -3753,6 +3755,13 @@ function muzzle(src, t) {
     return { x: src.x + Math.cos(src.face) * r, y: src.y + Math.sin(src.face) * r - h, h };
   }
   const s = src.def.size;
+  if (src.type === 'mbship') {
+    // Match the two pairs of tube mouths in missileBattleshipModel, bow pair first.
+    const n = src.burst ? src.def.weapon.burst - src.burst.left : 0;
+    const f = n < 2 ? 20 : 11, side = (n % 2 ? 1 : -1) * (n < 2 ? 3 : 5), h = (n < 2 ? 13 : 16) * VK;
+    const c = Math.cos(src.face), s = Math.sin(src.face);
+    return { x: src.x + c * f - s * side, y: src.y + s * f + c * side - h, h };
+  }
   if (src.def.sub) return { x: src.x + Math.cos(src.face) * 14, y: src.y + Math.sin(src.face) * 14, h: 0 };   // torpedoes leave the bow at the waterline
   if (s && s.fwd) { const z = (turretZ(src.def) + 1.5) * VK, len = s.tur + s.barrel; return { x: src.x + Math.cos(src.face) * s.fwd + Math.cos(src.tface) * len, y: src.y + Math.sin(src.face) * s.fwd + Math.sin(src.tface) * len - z, h: z }; }   // a ship's gun on the foredeck
   if (s && s.tesla) return { x: src.x, y: src.y - (turretZ(src.def) + TESLA_TOP) * VK, h: (turretZ(src.def) + TESLA_TOP) * VK };   // the Tesla Tank: from the ball on its coil
@@ -3814,6 +3823,11 @@ function tickBurst(u, dt) {
   if (!b) return;
   if (!b.target.alive || distTo(u, b.target) > wRange(u, b.w) + 12) { u.burst = null; return; }
   if ((b.t -= dt) > 0) return;
+  if (u.type === 'mbship') {   // The spotter must still see the target when each missile leaves its tube.
+    const t = b.target, d = distTo(u, t), aim = Math.atan2(t.y - u.y, t.x - u.x);
+    if (u.target !== t || u.dest || Math.abs(angDiff(aim, u.face)) >= 0.08 ||
+        d < b.w.minRange || d > b.w.range || !canHit(b.w, t) || !inLiveSight(u.team, t)) { u.burst = null; return; }
+  }
   fireWeapon(u, b.w, b.target);
   b.t = b.w.gap;
   if (--b.left <= 0) u.burst = null;
@@ -3904,17 +3918,19 @@ function fireWeapon(src, w, t, follow) {
     // off: they hit what is standing still and can miss what is moving.
     const sp = w.spread, tx = t.x + (Math.random() - 0.5) * sp, tgy = t.y + (Math.random() - 0.5) * sp * 0.7;
     const d = Math.hypot(tx - src.x, tgy - src.y), scud = w.proj === 'scud', v2 = w.proj === 'v2' || scud;   // (the Sandstorm's missile: slower and higher)
-    G.projectiles.push({ kind: 'lob', style: w.proj, x: m.x, y: m.y, sx: m.x, sy: src.y, tx, ty: tgy, t: 0, dur: Math.max(0.6, d / (scud ? 120 : v2 ? 150 : 230)),
-      h: 30 + d * (scud ? 0.7 : v2 ? 0.5 : 0.32), z: src.y - m.y, w, from: src, team: src.team, smokeT: 0 });
+    const ship = src.type === 'mbship', sy = ship ? m.y + m.h : src.y;
+    G.projectiles.push({ kind: 'lob', style: w.proj, x: m.x, y: m.y, sx: m.x, sy, tx, ty: tgy, t: 0, dur: Math.max(0.6, d / (scud ? 120 : v2 ? 150 : 230)),
+      h: 30 + d * (scud ? 0.7 : v2 ? 0.5 : 0.32), z: sy - m.y, w, from: src, team: src.team, smokeT: 0 });
     if (!v2) G.effects.push({ type: 'smoke', x: m.x, y: m.y + m.h, lift: m.h, r: 4, t: 0, life: 0.8, alpha: 0.5, color: '#c9c7c0', vy: -8 });   // muzzle smoke
     else {
-      // Launch: flame and a great cloud of exhaust billowing out behind and around the truck.
+      // Launch exhaust at the tube on deck or behind the truck.
       const bx = Math.cos(src.face), by = Math.sin(src.face);
-      G.effects.push({ type: 'expl', x: src.x - bx * 10, y: src.y - by * 10, lift: 6, size: scud ? 10 : 7, t: 0, life: scud ? 0.5 : 0.35, seed: (Math.random() * 1e6) | 0 });
+      const ex = ship ? m.x : src.x - bx * 10, ey = ship ? sy : src.y - by * 10;
+      G.effects.push({ type: 'expl', x: ex, y: ey, lift: ship ? m.h : 6, size: scud ? 10 : 7, t: 0, life: scud ? 0.5 : 0.35, seed: (Math.random() * 1e6) | 0 });
       if (scud) hooks.shake(src.x, src.y, 1.2);
       for (let i = 0; i < (scud ? 24 : 14); i++) {
         const a = Math.atan2(-by, -bx) + (Math.random() - 0.5) * 2.2, sp = 14 + Math.random() * 30;
-        G.effects.push({ type: 'smoke', x: src.x - bx * 10 + (Math.random() - 0.5) * 6, y: src.y - by * 10 + (Math.random() - 0.5) * 4, r: 4 + Math.random() * 3, t: -i * 0.04,
+        G.effects.push({ type: 'smoke', x: ex + (Math.random() - 0.5) * 6, y: ey + (Math.random() - 0.5) * 4, lift: ship ? m.h : 0, r: 4 + Math.random() * 3, t: -i * 0.04,
           life: 2 + Math.random() * 1.2, alpha: 0.6, color: '#c9c7c0', vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - 3, drag: 1.4 });
       }
     }
@@ -4289,8 +4305,11 @@ function lobBlast(p) {
   hooks.sfx(v2 ? 'explodeVeh' : 'hitMed', x, y);
   G.effects.push({ type: 'expl', x, y: y - 4, size: scud ? 24 : v2 ? 18 : 11, t: 0, life: scud ? 1.1 : v2 ? 0.9 : 0.6, seed: (Math.random() * 1e6) | 0, debris: true });
   if (v2) hooks.shake(x, y, scud ? 3.2 : 2.5);
-  scorch(G.tctx, x, y, scud ? 18 : v2 ? 13 : 8, (Math.random() * 1e6) | 0);
-  craterAt(x, y, scud ? 11 : v2 ? 9 : 5);
+  if (w.wh === 'MSL' && wetAt(x, y)) waterSplash(x, y, true);
+  else {
+    scorch(G.tctx, x, y, scud ? 18 : v2 ? 13 : 8, (Math.random() * 1e6) | 0);
+    craterAt(x, y, scud ? 11 : v2 ? 9 : 5);
+  }
   if (scud) for (let i = 0; i < 14; i++) {   // the Sandstorm's fuel: a ring of fires and a wall of dust rolling out
     const a = Math.random() * Math.PI * 2, r = Math.random() * w.splash * 0.75;
     G.effects.push({ type: 'fire', x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 0.7, t: -i * 0.05, life: 1.6 + Math.random() * 1.8 });
@@ -4519,7 +4538,7 @@ function impact(kind, x, y, inAir, h) {
 // `from`: where the hit came from (a blast centre or the shooter), for how a soldier falls.
 // Veterancy (VET in data.js). Only armed units that cost something earn ranks; structures never do.
 // A weapon's reach for this unit: longer with each rank (VET.range). Buildings have no rank.
-function wRange(u, w) { return w.range * VET.range[u.rank || 0]; }
+function wRange(u, w) { return u.type === 'mbship' ? w.range : w.range * VET.range[u.rank || 0]; }   // NAV_NEAR ends at 16 cells
 function gainsRank(u) { return u.kind === 'unit' && u.def.cost > 0 && !u.def.scripted && !u.def.harvester && !!(u.def.weapon || u.def.weapon2 || u.def.gun); }
 function promote(u, quiet) {   // (quiet, R4: earned by a kill its side did not see: the rank, without the ring and the line)
   if (G.remote || !u.alive || !gainsRank(u)) return;
@@ -5484,7 +5503,7 @@ function engage(u, t, dt) {
     if (fogUnitHidden(u.team, t)) { fogLoseUnit(u); return; }
     u.order.seen = { x: Math.round(t.x), y: Math.round(t.y) };
   } else if (fogUnitHidden(u.team, t)) { u.target = null; return; }
-  if (fogBlocks(u.team, t)) {   // (R2: an enemy structure out of sight: ordered at it, to where it was seen; never fired on unseen)
+  if (fogBlocks(u.team, t) || (u.type === 'mbship' && !inLiveSight(u.team, t))) {   // (R2: an enemy structure out of sight: ordered at it, to where it was seen; never fired on unseen)
     if (!(u.order && u.order.type === 'attack' && u.order.target === t)) { u.target = null; return; }
     if (!u.needPath && (!u.dest || Math.hypot(u.dest.x - t.x, u.dest.y - t.y) > 40)) goTo(u, t.x, t.y);
     followPath(u, dt);
@@ -5518,8 +5537,23 @@ function engage(u, t, dt) {
   }
   // In reach but behind a cliff: a unit that picked it itself lets it go; ordered at it (or at a structure), it goes round
   // (u.round: the target it is going round to, so the way round taking it out of reach does not turn it back).
-  if (w.minRange && d < w.minRange) {   // inside its dead zone (the Sandstorm): ordered at it, it backs off to firing distance; else it lets it go
+  if (w.minRange && d < w.minRange) {   // inside its dead zone: ordered at it, it backs off to firing distance; else it lets it go
     if (!(u.order && u.order.type === 'attack' && u.order.target === t) && u.dzT !== t.id) { u.target = null; return; }
+    if (u.def.naval) {
+      // Back into nearby water, measuring the dead zone from the target's edge. Allow for arrival tolerance.
+      if (!u.needPath && (!u.dest || distTo(u.dest, t) < w.minRange)) {
+        const body = shipBody(u), c = cellOfPos(u.x, u.y), r = Math.ceil(w.minRange / CELL) + 2;
+        let best = null, nearest = Infinity;
+        for (let y = cellY(c) - r; y <= cellY(c) + r; y++) for (let x = cellX(c) - r; x <= cellX(c) + r; x++) {
+          if (!inMap(x, y) || !navFree(idx(x, y)) || navCells().body[idx(x, y)] !== body) continue;
+          const p = cellCenter(idx(x, y)), travel = Math.hypot(p.x - u.x, p.y - u.y);
+          if (travel < nearest && distTo(p, t) >= w.minRange + CELL / 2) { best = p; nearest = travel; }
+        }
+        if (best) goTo(u, best.x, best.y);
+      }
+      followPath(u, dt);
+      return;
+    }
     const a = Math.atan2(u.y - t.y, u.x - t.x), R = w.minRange + CELL * 2;
     for (const k of [0, 0.6, -0.6, 1.2, -1.2]) {
       const x = t.x + Math.cos(a + k) * R, y = t.y + Math.sin(a + k) * R;

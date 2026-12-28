@@ -3644,6 +3644,22 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   (houses, Construction Yard pieces), none of them soldiers; with HD on (`?hd=1`), 144 ejected pilots (`Ipilot*`, not a unit
   type, so never baked) and some village props. Measure memory over http, never from a file.
 
+## Soviet Missile Battleship (friend/missile-battleship, #18)
+
+Single player and online use the same rules. **The server must match** the released client for online play.
+The Submarine Pen builds `mbship` for the Soviets once they have a Tech Center. OpenRA's Red Alert Cruiser
+(CA) supplies the ship figures and its Missile Submarine (MSUB) supplies the SubMissile weapon and armour multipliers.
+
+- Cost 2400, 800 HP, heavy armour, speed 26, turn 1.1, sight 7 cells. Radius 16, hull 50 by 16, tz 9.
+- The hull turns to aim. Four missiles do 250 base damage each, 0.4 s apart, with a 12 s reload. Splash 26,
+  spread 28. MSL deals 80% to infantry, 48% to light armour, 30% to heavy armour, 50% to buildings and 0% to air.
+- Range 72 to 384 px (3 to 16 cells, capped at NAV_NEAR). A spotter can extend the ship's view of the target.
+  Each launch needs live sight. On a direct order inside three cells the ship backs away on water.
+  Sentinels can intercept the missiles like V2s. Water impacts throw spray. The ship has no air defence,
+  submarine detection or depth charges.
+- With two Submarines afloat and 2400 credits available, the Soviet computer can include one in its usual fleet
+  on Normal or two on Hard. Easy builds none.
+
 ## Ships: Naval Yard, Submarine Pen and naval units (contributor's change by JGFortanelli, branch `friend/naval-units`, not released; owner OK'd for both modes; the server must match)
 
 - **Structures** (data.js `water: true`): Naval Yard (Allies, $1000) and Submarine Pen (Soviets, $800), 3 x 3, 1000 health, -30 power,

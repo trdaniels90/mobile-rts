@@ -127,10 +127,199 @@ const out = {};
     return JSON.stringify(r);
   })()`)));
 }
+// Missile Battleship. Use the same straight shore on Twin Lakes even when the main test runs on another map.
+// Empty starts keep escorts and bases from spotting for the ship. Run in a separate VM with its own random stream.
+function battleshipChecks() {
+  const r = {}, d = UNIT_DEFS.mbship, w = d.weapon;
+  const matches = (o, spec) => !!o && Object.keys(spec).every((k) => o[k] === spec[k]);
+  r.hull = matches(d, { name: 'Missile Battleship', cls: 'veh', naval: true, cat: 'naval', producer: 'subpen', draw: 'ship', fixed: true,
+    cost: 2400, hp: 800, armor: 'heavy', speed: 26, turn: 1.1, sight: 7, r: 16 }) && matches(d.size, { len: 50, wid: 16, tz: 9 });
+  r.missiles = matches(w, { dmg: 250, burst: 4, gap: 0.4, rof: 12, range: 384, minRange: 72, wh: 'MSL', proj: 'v2', splash: 26, spread: 28 })
+    && w.range <= NAV_NEAR * CELL && !d.weapon2 && !d.detect && matches(WARHEADS.MSL, { inf: 0.8, light: 0.48, heavy: 0.3, bld: 0.5, air: 0 });
+  let me, foe, dry = 0;
+  function reset() {
+    Math.random = rng(18);
+    newWorld('soviets', 'normal', 18, 0, false, 'twinlakes', null, true);
+    [me, foe] = G.teams;
+    me.auto = foe.auto = false;
+    me.credits = foe.credits = 1e5;
+  }
+  const unit = (type, team, x, y = 51) => addUnit(type, team, x * CELL, y * CELL);
+  const build = (type, team, x, y) => { const b = addBuilding(type, team, x, y); b.buildT = 1; return b; };
+  const wet = (u) => !!navCells().cells[cellOfPos(u.x, u.y)];
+  function step(ship, seconds, check) {
+    for (let i = 0; i < seconds * 30; i++) {
+      update(1 / 30);
+      if (ship && !wet(ship)) dry++;
+      if (check) check();
+    }
+  }
+
+  reset();
+  const pen = build('subpen', me, 42, 48);
+  const refused = (t) => !available(t, 'mbship') && startProduction(t, 'mbship') === 'Not available' && !t.queues.naval.length;
+  r.needsTech = d.req.join() === 'tech' && refused(me);
+  // Give the opposition even the captured producer, so only the faction check can refuse it.
+  build('subpen', foe, 50, 48); build('tech', foe, 64, 50);
+  r.sovietsOnly = d.factions.join() === 'soviets' && refused(foe);
+  build('tech', me, 64, 46);
+  const queued = available(me, 'mbship') && startProduction(me, 'mbship') === null;
+  updateProduction(me, buildTime(d) * 2);
+  const built = unitsOf(me.id).find((u) => u.type === 'mbship');
+  r.built = queued && !!built && wet(built) && cellOfPos(built.x, built.y) === pen.exitCell && !me.queues.naval.length;
+
+  // A moving ship ordered to shell a spotted Power Plant near maximum range. An Engineer cannot help damage it.
+  reset();
+  const ship = unit('mbship', me, 46.5), plant = build('power', foe, 60, 50);
+  unit('engineer', me, 64);
+  ship.face = ship.tface = Math.PI;
+  commandMove([ship], 40 * CELL, ship.y); step(ship, 1);
+  const start = { x: ship.x, y: ship.y }, sailing = ship.moving, range = distTo(ship, plant);
+  const shots = new Map();
+  commandAttack([ship], plant);
+  step(ship, 8, () => {
+    for (const p of G.projectiles) if (p.from === ship && !shots.has(p)) {
+      shots.set(p, { t: G.t, face: ship.face, x: ship.x, y: ship.y, moving: ship.moving, seen: bldLive(liveSight(me.id), plant) });
+    }
+  });
+  const launches = [...shots.values()];
+  r.spottedKill = range > 14 * CELL && range <= w.range && !plant.alive && ship.shots === 4 && launches.every((s) => s.seen);
+  r.stopAndTurn = sailing && launches.length === 4 && launches.every((s) => !s.moving && Math.hypot(s.x - start.x, s.y - start.y) < 1
+    && Math.abs(angDiff(s.face, Math.atan2(plant.y - s.y, plant.x - s.x))) < 0.08);
+  r.salvo = shots.size === 4 && [...shots.keys()].every((p) => p.kind === 'lob' && p.style === 'v2' && p.w.wh === 'MSL')
+    && launches.every((s, i) => !i || Math.abs(s.t - launches[i - 1].t - w.gap) < 0.034);
+  // Project each tube mouth from missileBattleshipModel into the lob's starting screen coordinates.
+  const mouths = [[20, -3, 13], [20, 3, 13], [11, -5, 16], [11, 5, 16]];
+  r.fourTubes = shots.size === 4 && mouths.every(([f, side, z]) => [...shots].some(([p, s]) => {
+    const c = Math.cos(s.face), a = Math.sin(s.face);
+    return Math.hypot(p.sx - (s.x + c * f - a * side), p.sy - p.z - (s.y + a * f + c * side - z * VK)) < 1;
+  }));
+
+  // An explored, remembered structure in range but out of live sight. Then lose the spotter after missile one.
+  reset();
+  const target = build('power', foe, 60, 50), scout = unit('engineer', me, 64);
+  step(null, 0.6); scout.alive = false; step(null, 0.6);
+  const blind = unit('mbship', me, 45), seen = () => bldLive(liveSight(me.id), target);
+  blind.face = blind.tface = blind.cd = 0;
+  commandAttack([blind], target); step(blind, 2);
+  r.noBlindFire = knownTo(me.id, target) && !seen() && distTo(blind, target) <= w.range && !blind.shots;
+  const spot = unit('engineer', me, 64);
+  commandAttack([blind], target);
+  for (let i = 0; i < 120 && !blind.shots; i++) step(blind, 1 / 30);
+  const started = seen() && blind.shots === 1 && !!blind.burst;
+  spot.alive = false; step(blind, 2);
+  r.lostSight = started && !seen() && blind.shots === 1;
+
+  reset();
+  const close = unit('mbship', me, 58), shore = build('power', foe, 60, 50);
+  const inside = distTo(close, shore) < w.minRange;
+  close.face = close.tface = close.cd = 0;
+  commandAttack([close], shore);
+  // Measure at launch: the crater left by a destroyed structure can change its height-adjusted distance.
+  const distances = [];
+  step(close, 12, () => { if (close.shots > distances.length) distances.push(distTo(close, shore)); });
+  r.deadZone = inside && close.x < 58 * CELL && distances.length > 0 && distances.every((v) => v >= w.minRange);
+
+  reset();
+  // A centre-based retreat falls short against a four-cell building. Changing orders must also stop the fixed tubes.
+  const siege = unit('mbship', me, 58), pad = build('helipad', foe, 60, 50);
+  commandAttack([siege], pad);
+  for (let i = 0; i < 360 && !siege.shots; i++) step(siege, 1 / 30);
+  r.largeDeadZone = siege.shots === 1 && distTo(siege, pad) >= w.minRange && !!siege.burst;
+  commandMove([siege], 48 * CELL, siege.y);
+  step(siege, 2);
+  r.cancelSalvo = siege.shots === 1 && !siege.burst && siege.moving;
+
+  reset();
+  const guard = unit('mbship', me, 45), heli = unit('heli', foe, 50);
+  heli.alt = 30;
+  commandAttack([guard], heli);
+  r.refusesAircraft = isAirborne(heli) && !canTarget(guard, heli) && guard.order.type !== 'attack' && !guard.target;
+  const inland = build('power', foe, 87, 50), messages = [];
+  unit('engineer', me, 91); step(guard, 0.6);
+  hooks.eva = (s) => messages.push(s);
+  commandAttack([guard], inland); step(guard, 1);
+  r.outOfReach = !shipReach(guard, inland, w) && !guard.target && guard.order.type === 'guard' && !guard.shots && messages.includes('Target out of reach');
+  r.staysWet = dry === 0;
+
+  // Let aiFleet order each ship and run the naval queue to completion. Easy needs a visible enemy ship
+  // to get a third slot, otherwise its usual fleet cap would mask a wrong battleship choice.
+  for (const [difficulty, total, limit] of [['easy', 3, 0], ['normal', 4, 1], ['hard', 6, 2]]) {
+    reset();
+    me.isAI = true; me.diffKey = difficulty;
+    build('subpen', me, 42, 48);
+    const tech = build('tech', me, 64, 50);
+    if (difficulty === 'easy') unit('lst', foe, 47);
+    G.t = 1;   // expire the empty world's cached sight
+    const pick = (money) => {
+      aiFleet(me, aiCount(me), money, false);
+      const item = me.queues.naval[0];
+      return item && item.type;
+    };
+    for (let i = 0; i < total; i++) {
+      if (i === 2 && limit) {
+        tech.sellT = 0.5;
+        const noTech = pick(d.cost);
+        cancelProduction(me, noTech);
+        tech.sellT = 0;
+        const short = pick(d.cost - 1);
+        cancelProduction(me, short);
+        r[difficulty + 'Gates'] = aiCount(me).sub === 2 && noTech === 'sub' && short === 'sub';
+      }
+      pick(d.cost);
+      updateProduction(me, buildTime(d) * 2);
+    }
+    const fleet = unitsOf(me.id);
+    r[difficulty + 'Fleet'] = fleet.length === total && fleet.every(wet) && fleet.filter((u) => u.type === 'mbship').length === limit
+      && fleet.filter((u) => u.type === 'sub').length === total - limit && !pick(me.credits);
+  }
+
+  // Exercise the full AI decision with the prerequisites guaranteed. In the unrestricted match below
+  // casualties, fleet limits or an unfinished tech tree can legitimately prevent a battleship order.
+  reset();
+  me.isAI = true;
+  build('subpen', me, 42, 48);
+  build('tech', me, 64, 50);
+  unit('sub', me, 47);
+  unit('sub', me, 50);
+  G.t = 1;
+  aiThink(me);
+  const ordered = me.queues.naval[0] && me.queues.naval[0].type === 'mbship';
+  for (let i = 0; i < 2 * buildTime(d) * 30 && me.queues.naval.length; i++) updateProduction(me, 1 / 30);
+  r.computerBuilds = !!ordered && unitsOf(me.id).some((u) => u.type === 'mbship' && wet(u));
+
+  // Follow a single real missile through the interception roll, then another all the way into open water.
+  reset();
+  const launcher = unit('mbship', me, 56), defended = build('power', foe, 60, 50);
+  unit('sentinel', foe, 64);
+  updateResearchFx(1 / 30);
+  fireWeapon(launcher, w, defended);
+  const missile = G.projectiles[0];
+  Math.random = () => 0.1;   // a successful Sentinel roll in this VM
+  updateProjectiles(missile.dur * 0.8);
+  r.intercept = !!G.rfx && G.rfx.lobTry === 1 && G.rfx.lobHit === 1 && missile.dead && defended.hp === defended.maxHp;
+
+  reset();
+  const attacker = unit('mbship', me, 45), boat = unit('lst', foe, 50);
+  fireWeapon(attacker, w, boat);
+  const lob = G.projectiles[0], marks = [], spray = [];
+  // Headless discards permanent marks. Observe calls before that happens.
+  for (const name of ['scorch', 'crater', 'digCrater', 'waterSplash']) {
+    const original = globalThis[name];
+    globalThis[name] = (...args) => { (name === 'waterSplash' ? spray : marks).push(args); return original(...args); };
+  }
+  updateProjectiles(lob.dur);
+  r.waterImpact = wetAt(lob.tx, lob.ty) && boat.hp < boat.maxHp && !marks.length && spray.some(([x, y]) => x === lob.tx && y === lob.ty);
+  kill(attacker, null);
+  r.sinks = G.effects.some((f) => f.type === 'sink' && f.ut === 'mbship');
+  return r;
+}
+out.mbship = headless.load().get(`Math = Object.create(Math); (${battleshipChecks})()`);
 // The computer: a 1 v 1 on its own, both sides computer.
 {
   const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
-  run(`newWorld('allies', 'normal', 11, 0, false, '${map}', [{ faction: 'allies', ally: 0, ai: true }, { faction: 'soviets', ally: 1, ai: true }]); for (const t of G.teams) t.auto = true; G.me = -1; 0`);
+  // Fix the computer's random choices as well as the map for the 20-minute fleet check.
+  run(`Math = Object.create(Math); Math.random = rng(11); newWorld('allies', 'normal', 11, 0, false, '${map}', [{ faction: 'allies', ally: 0, ai: true }, { faction: 'soviets', ally: 1, ai: true }]); for (const t of G.teams) t.auto = true; G.me = -1; 0`);
   let err = null;
   const seen = {};
   try {
@@ -145,13 +334,15 @@ const out = {};
   const ids = Object.keys(seen);
   out.ai = JSON.parse(run(`JSON.stringify({ t: Math.round(G.t / 60), plans: G.teams.map((t) => t.naval && { ok: t.naval.ok, creep: t.naval.creep }),
     ships: G.teams.map((t) => unitsOf(t.id).filter((u) => u.def.naval).map((u) => u.type)), killed: G.teams.map((t) => t.stats.killed), over: G.over && G.over.winner })`));
-  out.ai.everSeen = { yards: ids.filter((k) => /navyard|subpen/.test(k)).length, ships: ids.filter((k) => /gunboat|destroyer|sub$/.test(k)).length };
+  out.ai.everSeen = { yards: ids.filter((k) => /navyard|subpen/.test(k)).length, ships: ids.filter((k) => /gunboat|destroyer|sub$|mbship$/.test(k)).length };
+  out.ai.battleshipsBuilt = run("G.log.built.filter(([, side, type]) => side === 1 && type === 'mbship').length");
   out.ai.err = err;
 }
 console.log(JSON.stringify(out, null, 1));
 const want = ['yardAfterPower', 'placeWater', 'placeLandRefused', 'yardPlaced', 'queue', 'built', 'inlandStaysWet', 'subHiddenFar', 'rifleCannotHitSub', 'torpedoNaval', 'subSpotted', 'subSunk',
   'cannotReachFoeYard', 'unloadAtSeaRefused', 'landedOnLand', 'unloadAtInlandRefused', 'unloadAtOrder', 'unloadAtNear', 'forgedRefused', 'sunkWithCargo', 'yardGone'];
 const bad = want.filter((k) => out[k] !== true);
+for (const [k, ok] of Object.entries(out.mbship)) if (ok !== true) bad.push('mbship.' + k);
 if (out.dryCells || out.ferryDry || out.ferryAboard !== 8 || out.ferryVehicles !== 2 || out.ferryUnloaded !== 8 || out.unloadAtLanded !== 3 || out.yardNeeds.some(Boolean)) bad.push('ferry/dry/needs');
 if (typeof out.underBridge === 'object' && (!out.underBridge.crossed || out.underBridge.hitPier || !out.underBridge.piers)) bad.push('underBridge');
 if (out.ai.err || (out.ai.plans.some((p) => p && p.ok) && (!out.ai.everSeen.yards || !out.ai.everSeen.ships))) bad.push('ai');   // (on a map where its water reaches no enemy the computer builds no yard)

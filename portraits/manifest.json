@@ -1106,6 +1106,14 @@
    "src": "final",
    "v": "b68d4cd3",
    "master": "art/portraits/studio/soviets-sub.png"
+  },
+  "soviets/mbship": {
+   "file": "soviets/mbship.webp",
+   "w": 640,
+   "h": 400,
+   "src": "final",
+   "v": "4dc28d4c",
+   "master": "art/portraits/studio/soviets-mbship.png"
   }
  },
  "removed": {

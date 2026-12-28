@@ -105,6 +105,7 @@ const WARHEADS = {
   SN:    { inf: 1.0, light: 0.1,  heavy: 0.03, bld: 0.03, air: 0 },    // the Sniper's rifle: one man at a time, next to nothing against armour
   TD:    { inf: 0.2, light: 0.9,  heavy: 1.0,  bld: 0.4, air: 0 },     // the Tank Destroyer's high-velocity gun: armour piercing, wasted on soldiers and walls
   TMG:   { inf: 1.0, light: 0.4,  heavy: 0.1,  bld: 0.15, air: 0 },   // the Tunnel Network's roof gun (2026-12-12): made for infantry, fair on light vehicles, nothing much on tanks
+  MSL:   { inf: 0.8, light: 0.48, heavy: 0.3,  bld: 0.5, air: 0 },     // Missile Battleship (SubMissile)
   TORP:  { inf: 0,   light: 1.0,  heavy: 1.0,  bld: 1.0, air: 0 },     // the Submarine's torpedoes: only ships and structures standing in the water (w.naval)
   DC:    { inf: 0,   light: 1.0,  heavy: 1.0,  bld: 0,   air: 0 },     // depth charges: only submarines (w.subOnly)
 };
@@ -430,6 +431,11 @@ const UNIT_DEFS = {
     name: 'Submarine', cls: 'veh', naval: true, cat: 'naval', producer: 'subpen', factions: ['soviets'], draw: 'ship', sub: true, fixed: true,
     cost: 950, hp: 250, armor: 'light', speed: 46, turn: 1.8, sight: 6, r: 11, size: { len: 32, wid: 8, tz: 2 },
     weapon: { dmg: 175, rof: 3.2, range: 216, wh: 'TORP', proj: 'torpedo', naval: true },
+  },
+  mbship: {
+    name: 'Missile Battleship', cls: 'veh', naval: true, cat: 'naval', producer: 'subpen', req: ['tech'], factions: ['soviets'], draw: 'ship', fixed: true,
+    cost: 2400, hp: 800, armor: 'heavy', speed: 26, turn: 1.1, sight: 7, r: 16, size: { len: 50, wid: 16, tz: 9 },
+    weapon: { dmg: 250, burst: 4, gap: 0.4, rof: 12, range: 384, minRange: 72, wh: 'MSL', proj: 'v2', splash: 26, spread: 28 },
   },
   // Closer to the original Red Alert: the Allied helicopter's Hellfires are anti-armour (6 a sortie,
   // 4 cells), the Hind's chain gun shreds infantry (12 bursts a sortie, 5 cells).

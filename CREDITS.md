@@ -122,7 +122,10 @@ from an AI-generated reference picture supplied by a contributor. The picture it
 
 ## Ships and naval structures (contributor's change by JGFortanelli)
 
-The Naval Yard, Submarine Pen, Transports, Gunboat, Destroyer and Submarine are original voxel models written in code
+The Naval Yard, Submarine Pen, Transports, Gunboat, Destroyer, Submarine and Missile Battleship are original voxel models written in code
 (`src/models.js`: `navyard`, `subpen`, `shipModel`, `shipTurret`), drawn for this game in the style of its other units.
 No outside art or reference pictures were used. Their numbers follow OpenRA's Red Alert rules (GPL), as for the other
 units. The torpedo and depth-charge sounds are synthesized in `src/audio.js`.
+
+The Missile Battleship's voxel model and Portrait Studio model were made with OpenAI Codex for this game. Its ship and missile figures
+come from OpenRA's Red Alert rules (CA, MSUB and SubMissile, including the Versus values).
