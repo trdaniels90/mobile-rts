@@ -26,13 +26,14 @@ const el=id=>document.getElementById(id);
 const state=msg=>el('state').textContent=msg;
 const canvas=el('canvas');
 const fast=new URLSearchParams(location.search).get('performance')==='1';
+const fit=fast||new URLSearchParams(location.search).get('native')!=='1';
 function sizeGame(){
- const ratio=Math.min(window.devicePixelRatio||1,1600/innerWidth,900/innerHeight);
+ const ratio=Math.min(window.devicePixelRatio||1,(fast?1600:1920)/innerWidth,(fast?900:1080)/innerHeight);
  const w=Math.max(2,Math.round(innerWidth*ratio)),h=Math.max(2,Math.round(innerHeight*ratio));
  if(canvas.width!==w)canvas.width=w;
  if(canvas.height!==h)canvas.height=h;
 }
-if(fast){
+if(fit){
  sizeGame();
  let timer;
  addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(sizeGame,100)});
@@ -81,17 +82,23 @@ async function launch(){
     data.set(new Uint8Array(buf),start);
    }
   }
-  await Promise.all(Array.from({length:5},worker));return data;
+  await Promise.all(Array.from({length:2},worker));return data;
  }
  if(!/^[0-9a-f]{16}\.js$/.test(info.glue))throw Error('Unexpected build version.');
  await new Promise((ok,no)=>{const script=document.createElement('script');script.src=info.glue;script.onload=ok;script.onerror=()=>no(Error('Could not load the engine.'));document.head.append(script)});
  state('Loading engine and terrain…');
  window.coldwaterEngine=async()=>new Response(await unpack(info.files.wasm),{headers:{'Content-Type':'application/wasm'}});
- const engine=new Engine({executable:'game',canvas,canvasResizePolicy:fast?0:2,focusCanvas:true,args:['--main-pack','game.pck'],onExit:()=>{el('cover').hidden=false;state('Playtest closed');el('retry').hidden=false}});
- await Promise.all([engine.init('game'),unpack(info.files.pck).then(data=>engine.preloadFile(data,'game.pck'))]);
+ const engine=new Engine({executable:'game',canvas,canvasResizePolicy:fit?0:2,focusCanvas:true,args:['--main-pack','game.pck'],onExit:()=>{el('cover').hidden=false;state('Playtest closed');el('retry').hidden=false}});
+ state('Preparing the engine…');
+ await engine.init('game');
+ window.coldwaterEngine=null;
+ state('Loading the battlefield…');
+ await engine.preloadFile(await unpack(info.files.pck),'game.pck');
  state('Preparing the battlefield…');el('amount').textContent='';el('bar').removeAttribute('value');
  await new Promise(r=>setTimeout(r,120));
  await engine.start();
+ state('Preparing effects…');
+ for(let i=0;i<4;i++)await new Promise(requestAnimationFrame);
  el('cover').hidden=true;canvas.focus();
 }
 launch().catch(fail);
