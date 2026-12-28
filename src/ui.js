@@ -796,7 +796,7 @@
   }
   // Veterancy: one gold chevron per rank at the unit's lower right; an elite unit wears a star.
   function drawRank(g, e) {
-    const r = e.cls === 'inf' ? Math.round(e.def.r * INF_SCALE * UNITVIS.infK()) : selR(e.def), [ux, uy] = unitSpot(e), x = Math.round(ux + r - 1), y0 = Math.round(uy + (e.cls === 'inf' ? -2 : r - 2));
+    const r = e.cls === 'inf' ? Math.round(e.def.r * INF_SCALE * UNITVIS.infK()) : e.def.r, [ux, uy] = unitSpot(e), x = Math.round(ux + r - 1), y0 = Math.round(uy + (e.cls === 'inf' ? -2 : r - 2));
     if (e.rank >= VET.at.length) {
       g.fillStyle = '#000'; g.fillRect(x - 3, y0 - 3, 7, 7);
       g.fillStyle = '#ffd65a'; g.fillRect(x - 2, y0, 5, 1); g.fillRect(x, y0 - 2, 1, 5); g.fillRect(x - 1, y0 - 1, 3, 3);
