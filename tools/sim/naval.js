@@ -391,7 +391,18 @@ out.mbship = headless.load().get(`Math = Object.create(Math); (${battleshipCheck
     r.saveInFlight = ship.wing.every((s) => first.some((j) => j.id === s.id && j.carrier === ship.id && j.target === tank));
     r.launch = first.length === 3 && !ship.deck && launched.slice(1).every((t, i) => Math.abs(t - launched[i] - 0.6) < 0.08);
     r.inlandStrike = until(15, () => tank.hp < tank.maxHp && first.every((u) => u.ammo === 0));
-    r.returned = until(15, () => !jets().length);
+    // Home over the stern: every jet touches down on the landing lane, stops on the deck and ends on its own spot.
+    const legs = new Map(), hullAt = (j) => { const c = Math.cos(ship.face), n = Math.sin(ship.face), x = j.x - ship.x, y = j.y - ship.y; return [x * c + y * n, y * c - x * n]; };
+    let offDeck = 0;
+    r.returned = until(20, () => {
+      for (const j of jets()) if (j.leg) {
+        legs.set(j.id, (legs.get(j.id) || '') + (legs.get(j.id) && legs.get(j.id).endsWith(j.leg.k) ? '' : ' ' + j.leg.k));
+        const [x, y] = hullAt(j);
+        if (j.leg.k !== 'land' && (Math.abs(x) > 42 || Math.abs(y) > 14)) offDeck++;
+      }
+      return !jets().length;
+    });
+    r.deckLanding = legs.size === 3 && [...legs.values()].every((v) => v === ' land roll taxi') && !offDeck && ship.apron === 7;
     const timers = ship.wing.map((s) => s.rearm);
     SaveGame.adopt(SaveGame.freeze(G), MAP);
     ship = G.byId.get(ship.id);

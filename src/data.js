@@ -427,7 +427,7 @@ const UNIT_DEFS = {
   },
   cvship: {
     name: 'Aircraft Carrier', cls: 'veh', naval: true, cat: 'naval', producer: 'navyard', req: ['tech'], factions: ['allies'], draw: 'ship',
-    cost: 2600, hp: 800, armor: 'heavy', speed: 35, turn: 0.9, sight: 7, r: 18, size: { len: 60, wid: 20, tz: 8 },
+    cost: 2600, hp: 800, armor: 'heavy', speed: 35, turn: 0.9, sight: 7, r: 18, size: { len: 84, wid: 28, tz: 10 },   // (r stays 18: it sails where it did at 60 long)
     wing: { type: 'cvjet', n: 3, range: 480, replace: 12, rearm: 12 },
   },
   cvjet: {

@@ -739,60 +739,78 @@ function shipHull(m, x0, x1, hw, dz, taper, pal, sheer = 1) {
   m.paint(x0, -hw, Math.max(1, dz - 2), x1 + 1, hw, dz - 1, (x, y) => (Math.abs(y) > hw - 1.6 ? pal.dark : undefined));   // the band in the side's colour
   m.paintTop(x0, -hw, x1 + 1, hw, (x, y) => (m.get(x, y, Math.floor(dz)) >= 0 || m.get(x, y, Math.floor(dz - 1)) >= 0 ? (x % 4 === 0 ? SHIP.deckD : SHIP.deck) : undefined));
 }
-// Aircraft Carrier. Three compact silhouettes on the apron, removed from the bow back as the wing takes off.
-function carrierModel(pal, deck = 3) {
-  const m = new VModel(-31, -11, 31, 11, 23);
-  shipHull(m, -28, 29, 7.5, 7, 19, pal, 0);
-  // The flight deck projects past the hull. Clip the corners and narrow the bow.
-  solidV(m, -30, -10, 7, 30, 10, 8, (x, y) =>
-    Math.abs(y) < Math.min(10, 10 - Math.max(0, x - 12) * 0.18, x + 37, 35 - x), '#aeb8bd', M_METAL);
-  m.paintTop(-30, -10, 30, 10, (x, y, z) => {
-    if (z !== 7) return;
-    const lane = y + Math.round((x + 24) * 0.16);
-    if (x < 11 && Math.abs(lane) <= 3) {
-      if (Math.abs(lane) === 3) return C.white;
-      return lane === 0 && x % 5 === 0 ? C.yellow : SHIP.hull;
+// Aircraft Carrier: a slim hull under a wide flight deck with an angled landing lane to port, two catapults on the bow and one
+// at the waist, lifts, arrester wires and the island to starboard. `apron`: which jets stand on the deck, one bit each; the
+// spots, the lane and the catapults match world.js CV_DECK, where the jets roll.
+function carrierModel(pal, apron = 7) {
+  const m = new VModel(-44, -17, 45, 17, 32), Z = 10;
+  const port = (x) => (x < -34 ? 9 + (x + 42) * 0.25 : x < -14 ? 11 + (x + 34) * 0.15 : x < 12 ? 14 : x < 24 ? 14 - (x - 12) * 0.45 : 8.6 - Math.max(0, x - 38) * 0.9);
+  const star = (x) => (x < -38 ? 10 : x < 20 ? 12.4 : x < 28 ? 12.4 - (x - 20) * 0.45 : 8.8 - Math.max(0, x - 38) * 0.9);
+  shipHull(m, -40, 41, 8, 7, 24, pal, 0);
+  solidV(m, -41, -14, 5, 41, 13, 8, (x, y, z) => { const f = (8 - z) * 1.5 + 0.5; return y < 0 ? -y < port(x) - f : y < star(x) - f; }, SHIP.hullD, M_METAL);   // the flare under the deck
+  for (const x of [-34, -25, 2, 10, 24]) { m.box(x, -11, 5, x + 5, -9, 7, SHIP.hull, M_METAL); m.box(x + 1, -11, 6, x + 4, -10, 7, C.white, M_MATTE); }   // boats and galleries, port
+  for (const x of [-32, -14, 14, 24]) { m.box(x, 8, 5, x + 5, 11, 7, SHIP.hull, M_METAL); m.box(x + 1, 10, 6, x + 4, 11, 7, C.white, M_MATTE); }
+  solidV(m, -42, -15, 8, 43, 14, Z, (x, y) => (y < 0 ? -y < port(x) : y < star(x)), '#6d757a', M_MATTE);
+  const edge = (x, y) => (y < 0 ? -y > port(x) - 1.2 : y > star(x) - 1.2) || x < -41 || x > 41;
+  m.paint(-43, -16, 8, 44, 16, 9, (x, y) => (edge(x + 0.5, y + 0.5) ? pal.main : undefined));   // the side's colour round the deck's edge
+  const lane = (x) => 0.2 - (x + 31) * 0.203;   // (the middle of the landing lane)
+  m.paintTop(-43, -16, 44, 16, (x, y, z) => {
+    if (z !== Z - 1) return;
+    const X = x + 0.5, Y = y + 0.5, l = Y - lane(X);
+    if (edge(X, Y)) return '#8d959a';
+    if (X < 20 && Math.abs(l) < 5.6) {
+      if (Math.abs(l) > 4.5) return C.white;
+      if (Math.abs(l) < 0.6 && ((x + 60) >> 1) % 2) return C.yellow;
+      if (X < -20 && X > -34 && x % 4 === 0) return '#23282b';   // arrester wires
+      return '#4c5358';
     }
-    if (x >= 11 && x < 28 && Math.abs(y) === 4) return C.white;
+    for (const cy of [4, -4]) if (X > 14 && X < 41 && Math.abs(Y - cy) < 0.6) return X % 6 < 1 ? '#343a3e' : '#b9c0c3';   // the bow catapults
+    if (X > 24 && Math.abs(Y) < 0.6) return C.yellow;
+    for (const [x0, x1] of [[8, 16], [-20, -12], [-40, -33]]) if (X > x0 && X < x1 && Y > 6) return X < x0 + 1 || X > x1 - 1 || Y < 7 ? '#aab1b4' : '#596066';   // the lifts
+    return hash3(x, y, 5) > 0.8 ? '#646c71' : undefined;
   });
-  // Starboard island, glazed bridge and mast.
-  m.box(-5, 5, 8, 4, 10, 12, C.wall, M_MATTE);
-  m.box(-4, 5, 12, 5, 10, 14, C.glass, M_GLASS);
-  m.box(-5, 4, 14, 6, 10, 16, pal.main, M_METAL);
-  m.box(-2, 6, 16, 2, 9, 18, C.wallD, M_MATTE);
-  m.line(0, 7, 18, 0, 7, 21, C.steel, M_METAL);
-  m.box(0, 5, 20, 1, 10, 21, pal.dark, M_METAL);
-  m.set(0, 7, 21, C.glow, M_GLOW);
-  for (let i = 0; i < deck; i++) {
-    const x = [-23, -13, 16][i], y = i < 2 ? 6 : 0;
-    m.box(x - 4, y - 1, 8, x + 5, y + 1, 9, C.white, M_METAL);
-    m.set(x + 2, y, 9, C.glass, M_GLASS);
-    for (const s of [-1, 1]) {
-      m.line(x + 1, y, 8, x - 1, y + s * 3, 8, C.white, M_METAL);
-      m.line(x, y, 8, x - 2, y + s * 3, 8, C.wallD, M_METAL);
-      m.line(x - 3, y + s, 8, x - 4, y + s, 10, pal.main, M_METAL);
-    }
-  }
+  for (const cy of [4, -4]) m.box(9, cy - 2, Z, 10, cy + 2, Z + 1.5, SHIP.hullD, M_METAL);   // blast deflectors
+  // The island: bridge decks with windows, a stepped roof, funnel, radar panels and the mast.
+  m.box(-9, 8, Z, 6, 12, Z + 5, '#9aa2a6', M_METAL);
+  for (let x = -8; x < 5; x += 3) m.box(x, 7.9, Z + 1, x + 1, 9, Z + 3, SHIP.hullD, M_METAL);
+  m.box(-6, 8, Z + 5, 6, 12, Z + 8, C.wall, M_METAL);
+  m.box(-5, 7, Z + 6, 7, 13, Z + 7, C.glass, M_GLASS);
+  m.box(-5, 8, Z + 8, 5, 12, Z + 10, pal.main, M_METAL);
+  m.box(1, 8, Z + 10, 5, 12, Z + 11, C.glass, M_GLASS);
+  m.box(-9, 9, Z + 5, -6, 12, Z + 9, SHIP.hullD, M_METAL); m.box(-8, 10, Z + 9, -7, 11, Z + 10, C.black, M_MATTE);
+  m.line(-1, 10, Z + 10, -1, 10, Z + 20, C.steel, M_METAL);
+  m.box(-2, 7, Z + 14, -1, 13, Z + 15, C.steel, M_METAL); m.box(0, 8, Z + 12, 1, 12, Z + 14, C.white, M_METAL);   // yard and radar
+  m.set(-1, 10, Z + 20, C.glow, M_GLOW);
+  m.cylZ(-4, 10, Z + 10, Z + 13, 1.5, C.white, M_MATTE);   // satellite dome
+  for (const [x, y] of [[-40, -9], [38, -9], [31, 9], [-41, 10]]) { m.box(x - 1, y - 1, 7, x + 2, y + 1, 9, SHIP.hull, M_METAL); m.cylZ(x, y, 9, 12, 1.3, C.white, M_METAL); }   // close-in guns
+  for (const [x, y, c] of [[-12, 7, C.yellow], [-11, 7, C.yellow], [8, 6, C.yellow], [-15, 11, '#b8402f'], [5, 6, '#3f8f4a'], [22, 7, C.yellow], [-19, 6, '#4a77b8']]) m.box(x, y, Z, x + 1, y + 1, Z + 2, c, M_MATTE);   // tractors and deck crew
+  const spots = [[17, 4, 0], [-3, -5.4, -0.2], [-27, 8, -0.7]];
+  spots.forEach(([x, y, a], i) => { if (apron >> i & 1) stampModel(m, carrierJetModel(pal), x, y, Z, a); });
   return m;
 }
+// Sets one model into another, turned by `a` about its middle (each voxel of the target looked up in the source, so no holes).
+function stampModel(m, s, x0, y0, z0, a) {
+  const c = Math.cos(a), n = Math.sin(a), R = Math.ceil(Math.hypot(s.w, s.h) / 2) + 1;
+  for (let z = 0; z < s.d; z++) for (let y = Math.floor(y0 - R); y < y0 + R; y++) for (let x = Math.floor(x0 - R); x < x0 + R; x++) {
+    const dx = x + 0.5 - x0, dy = y + 0.5 - y0, i = s.idx(dx * c + dy * n, dy * c - dx * n, z), o = m.idx(x, y, z0 + z);
+    if (i >= 0 && o >= 0 && s.col[i] >= 0) { m.col[o] = s.col[i]; m.mat[o] = s.mat[i]; }
+  }
+}
 
-// Carrier Jet. Swept wings, twin exhausts and outward-canted fins.
+// Carrier Jet, to the carrier's scale. Swept wings, twin exhausts and outward-canted fins.
 function carrierJetModel(pal) {
-  const m = new VModel(-10, -8, 11, 8, 8);
-  m.ellipsoid(0, 0, 2, 10, 1.7, 1.5, C.white, M_METAL);
-  m.ellipsoid(4, 0, 3, 2.8, 1.1, 1.1, C.glass, M_GLASS);
+  const m = new VModel(-8, -7, 9, 7, 7);
+  m.ellipsoid(0.5, 0, 1.6, 8, 1.4, 1.4, C.white, M_METAL);
+  m.box(-7, -2, 1, 1, 2, 2, C.wall, M_METAL);
+  m.box(2, -1, 2, 5, 1, 3, C.glass, M_GLASS);
   for (const s of [-1, 1]) {
-    m.cylX(-8, 1, s * 1.6, 2, 1.2, C.steel, M_METAL);
-    m.cylX(-9, -8, s * 1.6, 2, 1, C.black, M_METAL);
-    for (let i = 2; i <= 7; i++) {
+    m.box(-8, s > 0 ? 0 : -2, 1, -6, s > 0 ? 2 : 0, 2, C.black, M_METAL);
+    for (let i = 2; i <= 6; i++) {
       const y = s > 0 ? i - 1 : -i;
-      m.box(-4, y, 2, 5 - i, y + 1, 3, C.wall, M_METAL);
-      if (i <= 4) m.box(-8, y, 2, -5, y + 1, 3, C.steel, M_METAL);
+      m.box(-4 - (i > 4 ? 1 : 0), y, 1, 3 - i, y + 1, 2, i === 6 ? pal.main : C.wall, M_METAL);
+      if (i <= 4) m.box(-8, y, 1, -5, y + 1, 2, C.steel, M_METAL);
     }
-    for (let z = 3; z <= 6; z++) {
-      const y = s * (2 + Math.floor((z - 3) / 2)) - (s > 0 ? 1 : 0);
-      m.box(-6 - Math.floor(z / 2), y, z, -z + 1, y + 1, z + 1, pal.main, M_METAL);
-    }
+    for (let z = 2; z <= 4; z++) m.box(-5 - (z >> 1), s > 0 ? 1 : -2, z, -2 - (z >> 1), s > 0 ? 2 : -1, z + 1, pal.main, M_METAL);
   }
   return m;
 }
@@ -8144,7 +8162,7 @@ function hullSprite(u, pal) {
   if (d.draw === 'sandstorm') { const loaded = ssLoaded(u), st = Math.round((u.setup || 0) * SS_STEPS); return facingSprite('Ss' + key + loaded + st, () => sandstormModel(pal, loaded, st / SS_STEPS), u.face); }
   if (d.draw === 'v2') { const loaded = !(u.cd > 1.2), st = Math.round((u.setup || 0) * V2_STEPS); return facingSprite('W' + key + loaded + st, () => v2Model(pal, loaded, st / V2_STEPS), u.face); }
   if (d.draw === 'harv') { const full = (u.load || 0) > d.capacity * 0.3; return facingSprite('V' + key + full, () => harvModel(pal, full), u.face); }
-  if (d.type === 'cvship') return facingSprite('N' + key + u.deck, () => carrierModel(pal, u.deck), u.face);
+  if (d.type === 'cvship') return facingSprite('N' + key + u.apron, () => carrierModel(pal, u.apron), u.face);
   if (d.draw === 'ship') return facingSprite('N' + key, () => shipModel(pal, d.type), u.face);
   const ab = airBuild(u, pal);
   return facingSprite(ab[0], ab[1], u.face);

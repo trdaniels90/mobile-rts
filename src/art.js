@@ -4059,8 +4059,10 @@ function drawUnitBody1(g, u, t) {
   }
   if (u.cls === 'air') {
     const alt = u.alt || 0, hgt = alt / VK, s = hullSprite(u, pal);
-    const [shx, shy] = fromView(hgt * SHADOW_DX, hgt * SHADOW_DY * VIEW.F), [ux, uy] = liftPt(u.x, u.y, alt);   // (the shadow falls away from the sun, which is fixed to the camera)
-    if (s.sh) { g.globalAlpha = 0.38; g.drawImage(s.sh, Math.round(u.x + shx + s.sox), Math.round(u.y + shy + s.soy)); g.globalAlpha = 1; }
+    const dz = u.type === 'cvjet' && hgt < UNIT_DEFS.cvship.size.tz + 1 ? UNIT_DEFS.cvship.size.tz : 0;   // (on a carrier's deck: its shadow falls on the deck)
+    const [gx, gy] = dz ? liftPt(u.x, u.y, dz * VK) : [u.x, u.y];
+    const [shx, shy] = fromView((hgt - dz) * SHADOW_DX, (hgt - dz) * SHADOW_DY * VIEW.F), [ux, uy] = liftPt(u.x, u.y, alt);   // (the shadow falls away from the sun, which is fixed to the camera)
+    if (s.sh) { g.globalAlpha = 0.38; g.drawImage(s.sh, Math.round(gx + shx + s.sox), Math.round(gy + shy + s.soy)); g.globalAlpha = 1; }
     blit(g, s, ux, uy, false);
     if (u.def.fly === 'heli') {
       // The rotor turns faster than any screen can show, so each frame it advances as far as it
@@ -4096,7 +4098,7 @@ function drawUnitBody1(g, u, t) {
         g.fillStyle = '#6b7166'; g.beginPath(); g.ellipse(rx - 0.5, ry - 2.1, 1.4, 0.9, 0, 0, 7); g.fill();
       }
     } else if (u.moving && u.def.type !== 'transport') {   // (the paratrooper transports have propellers: no jet flame)
-      const [bx, by] = liftPt(u.x - Math.cos(u.face) * 15, u.y - Math.sin(u.face) * 15, alt + 2);   // behind the tail, at the jet's height
+      const back = u.type === 'cvjet' ? 9 : 15, [bx, by] = liftPt(u.x - Math.cos(u.face) * back, u.y - Math.sin(u.face) * back, alt + 2);   // behind the tail, at the jet's height
       g.fillStyle = Math.random() < 0.5 ? 'rgba(255,210,110,0.9)' : 'rgba(255,140,50,0.9)';
       g.beginPath(); g.arc(bx, by, 1.6, 0, 7); g.fill();
     }

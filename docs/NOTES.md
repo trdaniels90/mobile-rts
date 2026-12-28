@@ -3667,11 +3667,16 @@ The reference is the Aircraft Carrier and its plane in [OpenRA/ra2](https://gith
 (rules and weapons). The cost here is $2,600, up from $2,000 in the mod.
 
 - The Allied Naval Yard builds `cvship` with a Tech Center. Heavy armour, 800 HP, speed 35, turn 0.9,
-  sight 7 cells, radius 18, hull 60 by 20, tz 8. It has no guns, anti-air weapons, depth charges or detection.
+  sight 7 cells, radius 18, hull 84 by 28 (60 by 20 at first; the owner asked for a bigger ship with more detail), tz 10. It has no guns, anti-air weapons, depth charges or detection.
 - Three Carrier Jets (`cvjet`) launch about 0.6 seconds apart within 480 px (20 cells). Each has air armour,
   75 HP, speed 160, turn 2.4, sight 2 cells and radius 7. Three HE missiles per sortie deal 80 base damage
   each at 120 px range, 0.45 seconds apart. Jets attack ground and surface targets, even far inland.
   Units need live sight at launch and at each shot. Orders can also target remembered structures.
+- The jets use the deck (world.js `CV_DECK`, `deckRun`, `deckStep`; the same spots are painted in models.js `carrierModel`).
+  One is shot off the bow catapult, one off the waist one, and the third taxis from the stern to the waist one. Coming home
+  each passes the ship, turns in astern and lands on the angled lane, 0.7 seconds apart, then taxis to its spot. The legs are
+  measured from the hull, so they hold while the ship sails or turns. `u.apron` has one bit for each jet standing on the deck
+  (`u.deck` counts the ready ones). A wave comes about 2 seconds later than when jets flew straight to the hull.
 - Command the ship. Jets return when orders change or their target dies. They rearm in 12 seconds and the
   ship replaces losses for free, one every 12 seconds. If the ship sinks its airborne jets crash. Kills
   credit the carrier. Jets need no Airfield or unit slots. Saves and online snapshots include airborne jets.

@@ -2531,7 +2531,7 @@ function addUnit(type, team, x, y) {
   if (!d.harvester && !d.scripted && type !== 'pilot' && type !== 'technician') team.stats.units++;
   if (d.wing) {
     u.wing = Array.from({ length: d.wing.n }, () => ({ id: 0, rearm: 0, replace: 0 }));
-    u.deck = d.wing.n; u.sortie = 0; u.cd = 0;
+    u.deck = d.wing.n; u.apron = (1 << d.wing.n) - 1; u.sortie = 0; u.cd = 0;   // (apron: which jets stand on the deck, one bit each)
   }
   if (d.harvester) { u.load = 0; u.hs = 'seek'; u.hcell = -1; u.htimer = 0; }
   if (d.cls === 'air') { u.ammo = d.weapon ? d.weapon.ammo : 0; u.aam = d.weapon2 ? d.weapon2.ammo : 0; u.guns = d.gun ? d.gun.runs : 0; u.flares = flareMax(u, team); u.alt = 0; u.as = 'takeoff'; u.rt = 0; u.passT = 0; u.speedCur = 0; }
@@ -5372,7 +5372,7 @@ function serviceWing(u, dt) {
   }
   if (replacing) {
     replacing.replace = Math.max(0, replacing.replace - dt);
-    if (!replacing.replace) u.deck++;
+    if (!replacing.replace) { u.deck++; u.apron |= 1 << u.wing.indexOf(replacing); }
   }
 }
 
@@ -5402,22 +5402,74 @@ function launchWing(u, t, dt) {
   u.dest = u.path = null;
   u.needPath = false;
   if (!u.deck || u.cd > 0) return;
-  const slot = u.wing.find((s) => !s.id && !s.rearm && !s.replace);
+  const k = u.wing.findIndex((s) => !s.id && !s.rearm && !s.replace), slot = u.wing[k];
   const j = addUnit(w.type, teamOf(u), u.x, u.y);
   slot.id = j.id;
   u.deck--;
+  u.apron &= ~(1 << k);
   u.cd = 0.6;
   j.carrier = u.id;
   j.sortie = u.sortie;
   j.target = t;
-  j.face = u.face;
-  j.alt = u.def.size.tz;
   j.cd = 0;
+  // The bow and waist jets stand on their catapults. The third taxis from the stern to the waist one.
+  const cat = CV_DECK.cats[k];
+  if (cat.from) deckRun(j, 'out', CV_DECK.spots[k], cat.from, 0.55);
+  else deckRun(j, 'cat', CV_DECK.spots[k], cat.end);
+  deckStep(j, u, 0);
+}
+
+// The flight deck in the hull's own frame, from models.js carrierModel: [ahead, to starboard, heading off the bow].
+const CV_LANE = -0.2;
+const CV_DECK = {
+  spots: [[17, 4, 0], [-3, -5.4, CV_LANE], [-27, 8, -0.7]],
+  cats: [{ end: [43, 4, 0] }, { end: [20, -10, CV_LANE] }, { from: [-3, -5.4, CV_LANE], end: [20, -10, CV_LANE] }],
+  touch: [-31, 0.2, CV_LANE], stop: [-13, -3.4, CV_LANE],   // (short of the island)
+};
+// One leg along the deck (plain data, so it saves). Each is measured from the ship, which may be sailing or turning:
+// out and taxi (rolling to the catapult, and back to its spot), cat (the catapult shot), land (the approach to touchdown), roll (slowing on the wires).
+function deckRun(j, k, a, b, T) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  j.leg = { k, a, b, t: 0, T: T || (k === 'cat' ? 2 * L / 115 : L / 40), z: j.alt };
+}
+function deckStep(j, ship, dt) {
+  const g = j.leg, { a, b } = g, p = Math.min(1, (g.t += dt) / g.T), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const deck = ship.def.size.tz * VK, c = Math.cos(ship.face), s = Math.sin(ship.face);
+  let x, y, h, v;
+  if (g.k === 'land') {   // a curve that leaves on the jet's own heading and meets the landing lane
+    const q = p * p, r = q * p, h0 = 2 * r - 3 * q + 1, h1 = r - 2 * q + p, h2 = 3 * q - 2 * r, h3 = r - q;
+    const d0 = 6 * q - 6 * p, d1 = 3 * q - 4 * p + 1, d3 = 3 * q - 2 * p;
+    const at = (i, f) => h0 * a[i] + h1 * L * f(a[2]) + h2 * b[i] + h3 * L * f(b[2]);
+    const go = (i, f) => d0 * a[i] + d1 * L * f(a[2]) - d0 * b[i] + d3 * L * f(b[2]);
+    x = at(0, Math.cos); y = at(1, Math.sin); v = Math.hypot(go(0, Math.cos), go(1, Math.sin)) / g.T;
+    h = Math.atan2(go(1, Math.sin), go(0, Math.cos));
+    j.alt = g.z + (deck - g.z) * p;
+  } else {
+    const q = g.k === 'cat' ? p * p : g.k === 'roll' ? p * (2 - p) : p * p * (3 - 2 * p);
+    x = a[0] + (b[0] - a[0]) * q; y = a[1] + (b[1] - a[1]) * q; h = a[2] + angDiff(b[2], a[2]) * q;
+    v = L / g.T * (g.k === 'cat' ? 2 * p : g.k === 'roll' ? 2 - 2 * p : 1);
+    j.alt = deck;
+  }
+  j.x = ship.x + c * x - s * y; j.y = ship.y + s * x + c * y;
+  j.face = ship.face + h; j.speedCur = v; j.moving = true;
+  return p >= 1;
 }
 
 function updateCarrierJet(j, dt) {
   const ship = G.byId.get(j.carrier);
   if (!ship || !ship.alive) { kill(j); return; }
+  const n = ship.wing.findIndex((s) => s.id === j.id), slot = ship.wing[n], deck = ship.def.size.tz * VK;
+  if (j.leg) {
+    if (!deckStep(j, ship, dt)) return;
+    const g = j.leg;
+    j.leg = null;
+    if (g.k === 'land') deckRun(j, 'roll', g.b, CV_DECK.stop, 0.6);
+    else if (g.k === 'roll') deckRun(j, 'taxi', g.b, CV_DECK.spots[n], 0.9);
+    else if (g.k === 'out' && j.sortie === ship.sortie) deckRun(j, 'cat', g.b, CV_DECK.cats[n].end);
+    else if (g.k === 'out') deckRun(j, 'taxi', g.b, CV_DECK.spots[n], 0.9);   // (called off before the shot)
+    else if (g.k === 'taxi') { slot.id = 0; slot.rearm = ship.def.wing.rearm; ship.apron |= 1 << n; j.alive = false; }
+    return;
+  }
   const t = fogNow(j.team, j.target);
   if (j.ammo && j.sortie === ship.sortie && t && ship.target && ship.target.id === t.id && wingTarget(ship, t)) {
     j.target = t;
@@ -5432,17 +5484,20 @@ function updateCarrierJet(j, dt) {
     return;
   }
   j.target = null;
-  // Slow down through the turn so a moving deck cannot trap the jet in an orbit.
-  const d = dist(j, ship), h = ship.def.size.tz;
-  j.speedCur = Math.min(j.speedCur, Math.max(48, d));
-  j.alt = Math.max(h, Math.min(j.alt, h + d * 0.35));
-  flyJet(j, ship.x, ship.y, dt);
-  if (dist(j, ship) <= 12) {
-    const slot = ship.wing.find((s) => s.id === j.id);
-    slot.id = 0;
-    slot.rearm = ship.def.wing.rearm;
-    j.alive = false;
+  // Home: past the ship on the near side, round astern, then in over the stern along the angled deck.
+  const c = Math.cos(ship.face), s = Math.sin(ship.face), dx = j.x - ship.x, dy = j.y - ship.y, d = Math.hypot(dx, dy);
+  const x = dx * c + dy * s, y = dy * c - dx * s, off = angDiff(j.face, ship.face + CV_LANE);
+  if (d < 170) j.homeT = (j.homeT || 0) + dt;
+  if ((x < -60 && d < 170 && Math.abs(off) < 1) || j.homeT > 5) {   // (5 s: never left circling a turning ship)
+    const a = [x, y, angDiff(j.face, ship.face)], b = CV_DECK.touch, T = Math.hypot(b[0] - x, b[1] - y) / 95 + 0.1;
+    ship.landT = Math.max(G.t + T, (ship.landT || 0) + 0.7);   // one at a time on the wires
+    deckRun(j, 'land', a, b, ship.landT - G.t);
+    return;
   }
+  const turn = x > -50, ax = turn ? -75 : CV_DECK.touch[0], ay = turn ? (y < 0 ? -55 : 55) : 0;
+  if (d < 130) j.speedCur = Math.min(j.speedCur, 110);
+  j.alt = Math.max(deck, Math.min(j.alt, deck + d * 0.12));
+  flyJet(j, ship.x + c * ax - s * ay, ship.y + s * ax + c * ay, dt);
 }
 
 function updateUnit(u, dt) {
@@ -5461,7 +5516,7 @@ function updateUnit(u, dt) {
   tickBurst(u, dt);
   tickStrafe(u, dt);
   if (u.wing) serviceWing(u, dt);
-  if (u.carrier) { jetAbove(u, () => updateCarrierJet(u, dt)); return; }
+  if (u.carrier) { const ship = G.byId.get(u.carrier); jetAbove(u, () => updateCarrierJet(u, dt), ship ? ship.def.size.tz * VK : 0); return; }
   if (u.cls === 'air' && u.def.fly === 'jet') { jetAbove(u, () => (u.def.scripted ? updateFlight(u, dt) : updateAir(u, dt))); return; }
   if (u.def.scripted) { updateFlight(u, dt); return; }
   if (u.chute > 0) { u.chute -= dt; if (u.chute <= 0) landChute(u); return; }
@@ -6264,10 +6319,10 @@ function hillTop() {
   if (hgtTopOf !== H) { hgtTopOf = H; hgtTop = 0; for (let i = 0; i < H.length; i++) if (H[i] > hgtTop) hgtTop = H[i]; }
   return hgtTop;
 }
-function jetAbove(u, fly) {
+function jetAbove(u, fly, deck = 0) {   // (deck: the height it takes off from, a carrier's flight deck)
   if (u.altB !== undefined && u.alt === u.altD) u.alt = u.altB;   // (alt set anywhere else since: taken as the plain height)
   fly();
-  const b = u.alt || 0, k = Math.max(0, Math.min(1, b / JET_ALT));
+  const b = u.alt || 0, k = Math.max(0, Math.min(1, (b - deck) / (JET_ALT - deck)));
   u.altB = b;
   u.alt = u.altD = b + (k > 0 ? Math.max(0, hillTop() - hgtAt(u.x, u.y, true)) * VK * jetHill() * k : 0);
 }
