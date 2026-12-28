@@ -15,16 +15,18 @@ footer{color:#9eadab;font:13px monospace;line-height:1.6}button{font:inherit;pad
 <body><canvas id="canvas" tabindex="0" aria-label="Coldwater RTS"></canvas>
 <main id="cover"><header><b>RED HORIZON</b><a href="../">Back to community</a></header>
 <small id="version">PC PLAYTEST</small><h1>Coldwater</h1>
-<p>Deploy your construction yard with <strong>1</strong>. Secure supply routes and fight for the oil wells in a 2v2 skirmish against the computer.</p>
+<p>Click <strong>Deploy</strong> to call in your first rifle squad. Secure oil wells to bring armor into the fight sooner. Right-click a house to garrison it.</p>
 <section><span id="state" role="status">Checking for updates…</span><span id="amount"></span></section>
 <progress id="bar" max="100" value="0"></progress>
 <button hidden id="retry" onclick="location.reload()">Try again</button>
-<footer>WASD &nbsp; Pan &nbsp; / &nbsp; Q E &nbsp; Rotate &nbsp; / &nbsp; Drag &nbsp; Select &nbsp; / &nbsp; Right-click &nbsp; Advance<br>F11 &nbsp; Full screen &nbsp; / &nbsp; Space &nbsp; Pause &nbsp; / &nbsp; Ctrl + F1 &nbsp; Credits</footer></main>
+<footer>WASD &nbsp; Pan &nbsp; / &nbsp; Q E &nbsp; Rotate &nbsp; / &nbsp; Middle drag &nbsp; Look around<br>Wheel &nbsp; Zoom &nbsp; / &nbsp; Double Backspace &nbsp; Reset view<br>Left drag &nbsp; Select &nbsp; / &nbsp; Right-click &nbsp; Advance</footer></main>
 <script>
 'use strict';
 const el=id=>document.getElementById(id);
 const state=msg=>el('state').textContent=msg;
 const canvas=el('canvas');
+canvas.addEventListener('pointerdown',e=>{if(e.button===1)canvas.setPointerCapture(e.pointerId)});
+for(const type of ['mousedown','auxclick'])canvas.addEventListener(type,e=>{if(e.button===1)e.preventDefault()});
 const fast=new URLSearchParams(location.search).get('performance')==='1';
 const fit=fast||new URLSearchParams(location.search).get('native')!=='1';
 function sizeGame(){
