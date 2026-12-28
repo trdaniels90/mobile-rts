@@ -428,7 +428,8 @@ const UNIT_DEFS = {
   cvship: {
     name: 'Aircraft Carrier', cls: 'veh', naval: true, cat: 'naval', producer: 'navyard', req: ['tech'], factions: ['allies'], draw: 'ship',
     cost: 2600, hp: 800, armor: 'heavy', speed: 35, turn: 0.9, sight: 7, r: 18, size: { len: 84, wid: 28, tz: 10 },   // (r stays 18: it sails where it did at 60 long)
-    wing: { type: 'cvjet', n: 3, range: 480, replace: 12, rearm: 12 },
+    // n on the deck at once, stock in all (those n and the spares). Out of spares it restocks beside a Naval Yard, one jet each `restock` s.
+    wing: { type: 'cvjet', n: 3, stock: 8, range: 480, replace: 12, rearm: 12, restock: 8 },
   },
   cvjet: {
     name: 'Carrier Jet', cls: 'air', fly: 'jet', scripted: true, factions: [], cost: 0, hp: 75, armor: 'air', speed: 160, turn: 2.4, sight: 2, r: 7,

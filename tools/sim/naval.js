@@ -430,6 +430,63 @@ out.mbship = headless.load().get(`Math = Object.create(Math); (${battleshipCheck
     return JSON.stringify(r);
   })()`, ctx));
 }
+// The carrier's limited wing (8 jets, restocked beside a Naval Yard) and MiGs parked at an Airfield taking off against its jets.
+{
+  const ctx = headless.load();
+  out.stock = JSON.parse(vm.runInContext(`(() => {
+    Math.random = rng(5);
+    newWorld('allies', 'normal', 7, 0, false, 'twinlakes', null, true);
+    G.me = 0;
+    for (const t of G.teams) { t.isAI = t.auto = false; t.credits = 1e5; }
+    const me = G.teams[0], foe = G.teams[1], N = navCells(), r = {};
+    const at = (x, y) => ({ x: x * CELL, y: y * CELL });
+    const build = (type, team, x, y) => { const b = addBuilding(type, team, x, y); b.buildT = 1; return b; };
+    const jets = () => unitsOf(0).filter((u) => u.type === 'cvjet');
+    const until = (seconds, condition) => { for (let i = 0; i < seconds * 30; i++) { update(1 / 30); if (condition && condition()) return true; } return false; };
+    // The shore of the Missile Battleship checks: water west of x 59, land from 60 on.
+    const ship = addUnit('cvship', me, 50 * CELL, 51 * CELL), W = ship.def.wing;
+    const plant = build('power', foe, 62, 50);
+    plant.hp = plant.maxHp = 1e6;
+    G.sweeps = [{ team: 0, x: plant.x, y: plant.y, r: 4, until: G.t + 1e4 }];
+    r.starts = W.stock === 8 && ship.deck === 3 && ship.spare === 5 && wingLeft(ship) === 8;
+    // Every jet is shot down as it leaves the deck: eight in all, then nothing more and no sailing at the enemy.
+    commandAttack([ship], plant);
+    const lost = new Set();
+    until(150, () => { for (const j of jets()) if (!j.leg) { lost.add(j.id); kill(j, plant); } return !wingLeft(ship); });
+    const x = ship.x, y = ship.y;
+    r.eightInAll = lost.size === 8 && !ship.deck && !ship.spare && ship.apron === 0;
+    commandAttack([ship], plant);
+    r.emptyWaits = !until(40, () => jets().length) && ship.order.type === 'guard' && Math.hypot(ship.x - x, ship.y - y) < CELL && !wingLeft(ship);
+    // The computer sends it back to the yard. It fills up there in about 64 s, free.
+    const yard = build('navyard', me, 40, 49), funds = me.credits;
+    kill(plant, null);
+    ship.manual = false;   // (the orders above were the player's)
+    aiFleet(me, { navyard: 1 }, 0, false);
+    r.aiReturns = ship.restocking && until(60, () => !!restockYard(ship));
+    const t0 = G.t;
+    r.restocked = until(90, () => wingLeft(ship) === 8 && ship.deck === 3) && G.t - t0 > 55 && G.t - t0 < 80 && ship.spare === 5 && me.credits === funds;
+    r.neverOver = !until(20, () => wingLeft(ship) > 8);
+    aiFleet(me, { navyard: 1 }, 0, false);
+    r.aiReady = !ship.restocking;
+    // Away from the yard nothing is restocked.
+    ship.spare = 2;
+    yard.alive = false;
+    r.onlyAtYard = !until(20, () => ship.spare !== 2);
+    // A strike near a base with a MiG parked: it takes off, goes for the jets and shoots.
+    const target = build('barracks', foe, 62, 50), field = build('airfield', foe, 70, 50);
+    target.hp = target.maxHp = 1e6;
+    const mig = unitsOf(1).find((u) => u.type === 'mig') || addUnit('mig', foe, field.x, field.y);
+    until(20, () => mig.as === 'landed');
+    const parked = mig.as === 'landed';
+    commandAttack([ship], target);
+    let chased = false, hit = false;
+    until(40, () => { if (mig.order.type === 'attack' && mig.order.target.type === 'cvjet') chased = true; for (const j of jets()) if (j.hp < j.maxHp) hit = true; return chased && hit; });
+    r.migTakesOff = parked && chased && hit;
+    commandStop([ship]);
+    r.migGoesHome = until(60, () => mig.alive && mig.as === 'landed' && !mig.scrambled);
+    return JSON.stringify(r);
+  })()`, ctx));
+}
 // The computer: a 1 v 1 on its own, both sides computer.
 {
   const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
@@ -459,6 +516,7 @@ const want = ['yardAfterPower', 'placeWater', 'placeLandRefused', 'yardPlaced', 
 const bad = want.filter((k) => out[k] !== true);
 for (const [k, ok] of Object.entries(out.mbship)) if (ok !== true) bad.push('mbship.' + k);
 for (const [key, pass] of Object.entries(out.wing)) if (!pass) bad.push('wing.' + key);
+for (const [key, pass] of Object.entries(out.stock)) if (!pass) bad.push('stock.' + key);
 if (out.dryCells || out.ferryDry || out.ferryAboard !== 8 || out.ferryVehicles !== 2 || out.ferryUnloaded !== 8 || out.unloadAtLanded !== 3 || out.yardNeeds.some(Boolean)) bad.push('ferry/dry/needs');
 if (typeof out.underBridge === 'object' && (!out.underBridge.crossed || out.underBridge.hitPier || !out.underBridge.piers)) bad.push('underBridge');
 if (out.ai.err || (out.ai.plans.some((p) => p && p.ok) && (!out.ai.everSeen.yards || !out.ai.everSeen.ships))) bad.push('ai');   // (on a map where its water reaches no enemy the computer builds no yard)

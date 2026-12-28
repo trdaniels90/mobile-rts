@@ -2531,6 +2531,7 @@ function addUnit(type, team, x, y) {
   if (!d.harvester && !d.scripted && type !== 'pilot' && type !== 'technician') team.stats.units++;
   if (d.wing) {
     u.wing = Array.from({ length: d.wing.n }, () => ({ id: 0, rearm: 0, replace: 0 }));
+    u.spare = d.wing.stock - d.wing.n; u.stockT = 0;
     u.deck = d.wing.n; u.apron = (1 << d.wing.n) - 1; u.sortie = 0; u.cd = 0;   // (apron: which jets stand on the deck, one bit each)
   }
   if (d.harvester) { u.load = 0; u.hs = 'seek'; u.hcell = -1; u.htimer = 0; }
@@ -3453,7 +3454,7 @@ function expansionsOf(team, from) {
 function scramble(team) {
   if (team.isAI && !diffOf(team).ai.adapt) return;
   const mine = buildingsOf(team.id);
-  const intruders = enemyUnitsOf(team.id).filter((u) => u.cls === 'air' && !u.def.scripted && isAirborne(u) && mine.some((b) => distTo(u, b) < CELL * 20));
+  const intruders = enemyUnitsOf(team.id).filter((u) => u.cls === 'air' && (!u.def.scripted || (u.carrier && !(u.leg && u.leg.k !== 'land'))) && isAirborne(u) && mine.some((b) => distTo(u, b) < CELL * 20));   // (a carrier's jets too, once off its deck)
   for (const u of unitsOf(team.id)) {
     if (u.def.fly !== 'jet' || !(u.aam > 0) || u.repairHold || u.retreat || u.manual) continue;
     const waiting = u.as === 'landed' && u.order.type === 'guard' && !u.order.hold;
@@ -5354,7 +5355,8 @@ function recoverPilot(u) {
 // Unit behaviour
 // ---------------------------------------------------------------------------
 // Only airborne planes are entities. A slot holds its plane ID, a rearm timer or a
-// replacement timer. Deck crews rearm in parallel but replace only one loss at a time.
+// replacement timer. Deck crews rearm in parallel but replace only one loss at a time,
+// from the spares below deck (u.spare). With none left a lost jet's slot stays empty.
 function serviceWing(u, dt) {
   let replacing = null;
   u.deck = 0;
@@ -5364,17 +5366,31 @@ function serviceWing(u, dt) {
       if (jet && jet.alive) continue;
       slot.id = 0;
       slot.replace = u.def.wing.replace;
+      if (!wingLeft(u)) notify(teamOf(u), 'cvempty', 'Carrier out of jets: return to a Naval Yard', 5, u);
+      else if (!u.spare) notify(teamOf(u), 'cvspare', 'Carrier has no spare jets left', 20, u);
     }
     // An earlier loss keeps its place even if a lower-numbered slot is lost.
     if (slot.replace > 0 && (!replacing || slot.replace < replacing.replace)) replacing = slot;
     slot.rearm = Math.max(0, slot.rearm - dt);
     if (!slot.replace && !slot.rearm) u.deck++;
   }
-  if (replacing) {
+  const aboard = (slot) => { slot.replace = 0; u.deck++; u.apron |= 1 << u.wing.indexOf(slot); };
+  if (replacing && u.spare > 0) {
     replacing.replace = Math.max(0, replacing.replace - dt);
-    if (!replacing.replace) { u.deck++; u.apron |= 1 << u.wing.indexOf(replacing); }
+    if (!replacing.replace) { u.spare--; aboard(replacing); replacing = null; }
   }
+  // Beside a Naval Yard with no strike under way: a new jet each `restock` s, onto the deck if a slot has no spare to fill it.
+  if (wingLeft(u) >= u.def.wing.stock || u.target || u.wing.some((s) => s.id) || !restockYard(u)) { u.stockT = 0; return; }
+  u.stockT += dt;
+  if (u.stockT < u.def.wing.restock) return;
+  u.stockT = 0;
+  if (replacing && !u.spare) aboard(replacing); else u.spare++;
+  if (wingLeft(u) >= u.def.wing.stock) notify(teamOf(u), 'cvfull', 'Carrier restocked', 5, u);
 }
+// A carrier's jets in all: on the deck, in the air and below.
+const wingLeft = (u) => u.spare + u.wing.filter((s) => !s.replace).length;
+const RESTOCK_R = 5;   // cells from the Naval Yard's edge
+const restockYard = (u) => ENT('bld').find((b) => b.alive && b.kind === 'bld' && b.type === u.def.producer && b.buildT >= 1 && !(b.sellT > 0) && alliedSides(b.team, u.team) && distTo(u, b) <= RESTOCK_R * CELL);
 
 function wingTarget(u, t) {
   return t && t.alive && t.cls !== 'air' && !t.inHouse && !camoHidden(t, u.team) &&
@@ -5383,6 +5399,7 @@ function wingTarget(u, t) {
 
 function launchWing(u, t, dt) {
   const w = u.def.wing;
+  if (!wingLeft(u)) { u.target = null; if (u.order.type !== 'guard') setGuard(u); return; }   // (nothing to send: it does not sail at the enemy)
   if (u.order.type === 'attack') { fogResolve(u); t = u.order.target; }
   if (!wingTarget(u, t)) {
     if (u.order.type === 'attack') {
@@ -5567,6 +5584,9 @@ function updateUnit(u, dt) {
       } else u.target = o.target;
     } else if (o.type !== 'move' && u.cstance === 'holdfire' && !explicitFire(u)) {
       u.target = null;   // (Hold Fire: nothing unless told)
+    } else if (u.wing && o.type !== 'move' && !wingLeft(u)) {   // no jets: it waits for its next order
+      u.target = null;
+      if (o.type === 'hunt') setGuard(u);
     } else if (u.wing && o.type !== 'move') {
       // Search from the air, without the hull's water reach or line of fire.
       const src = { kind: 'unit', cls: 'air', team: u.team, x: u.x, y: u.y, def: UNIT_DEFS[u.def.wing.type] };

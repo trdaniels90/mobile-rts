@@ -1495,7 +1495,17 @@ function aiFleet(team, c, money, capped) {
   if (waiting.length >= (big ? BIG_NAVY_SAIL : NAVAL_SAIL) || (foeShips && waiting.length >= (big ? 3 : 1))) for (const u of waiting) if (!u.def.wing) setHunt(u);
   // Leave the carrier on guard so it strikes spotted targets without sailing ahead to scout.
   // Follow the nearest hunting escort in the same water, leaving a five-cell screen.
+  // Down to its last two jets it goes back to the yard, and stays there until it has them all again.
   for (const u of carriers) {
+    if (u.manual || !home) continue;
+    if (wingLeft(u) >= u.def.wing.stock) u.restocking = false;
+    else if (wingLeft(u) <= 2 && !u.restocking) u.restocking = true;
+    if (!u.restocking || u.needPath || u.dest || restockYard(u)) continue;
+    const s = waterSpot(home.x, home.y, 5, shipBody(u));
+    if (s) { commandMove([u], s.x, s.y); u.manual = false; u.manualFrom = undefined; }
+  }
+  for (const u of carriers) {
+    if (u.restocking) continue;
     if (u.manual || u.order.type !== 'guard' || u.target || u.hp < u.maxHp * 0.3) continue;
     const body = shipBody(u);
     const lead = escorts.filter((e) => e.order.type === 'hunt' && shipBody(e) === body)

@@ -3678,8 +3678,14 @@ The reference is the Aircraft Carrier and its plane in [OpenRA/ra2](https://gith
   measured from the hull, so they hold while the ship sails or turns. `u.apron` has one bit for each jet standing on the deck
   (`u.deck` counts the ready ones). A wave comes about 2 seconds later than when jets flew straight to the hull.
 - Command the ship. Jets return when orders change or their target dies. They rearm in 12 seconds and the
-  ship replaces losses for free, one every 12 seconds. If the ship sinks its airborne jets crash. Kills
+  ship replaces losses from its spares, one every 12 seconds. If the ship sinks its airborne jets crash. Kills
   credit the carrier. Jets need no Airfield or unit slots. Saves and online snapshots include airborne jets.
+- **A limited wing (owner, 2026-12-28).** `wing.stock` 8 jets in all: 3 on the deck and 5 spares (`u.spare`). Only jets shot down
+  count. Out of spares an empty slot stays empty, and with no jets the ship neither attacks nor hunts. Within `RESTOCK_R` 5 cells of a
+  Naval Yard (its own side's or an ally's), with no target and no jet in the air, it takes on one jet every `wing.restock` 8 seconds,
+  free: about a minute from empty. Tapping the yard sends it there. The computer's carriers go back at two jets or fewer and stay until full.
+- Fighters parked at an Airfield take off against carrier jets within 20 cells of their base, as against any aircraft
+  (world.js `scramble`). The computer does not count these jets when it decides on more anti-air.
 - With two other warships afloat and enough credits, the Allied computer can include one carrier on Normal
   or two on Hard in its usual fleet. Easy builds none. Carriers follow hunting escorts on guard.
 

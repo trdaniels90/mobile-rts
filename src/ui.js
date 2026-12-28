@@ -2341,6 +2341,9 @@ function draw() {
       // Infantry or vehicles selected and your own Tunnel Network clicked (Rebels): into the network (world.js commandRoute).
       const via = e.kind === 'bld' && e.def.route ? mine.filter(routeUnit) : [];
       if (via.length) return act('move', () => { commandRoute(via, e); marker(e.x, e.y, '#3ed04a'); Sound.ack(via[0].cls === 'inf' ? 'inf' : 'veh'); });
+      // A carrier short of jets selected and your own Naval Yard tapped: over to it to restock (world.js serviceWing).
+      const short = e.kind === 'bld' && !sel ? mine.filter((u) => u.def.wing && u.def.producer === e.type && (u.spare < u.def.wing.stock - u.def.wing.n || u.deck < u.def.wing.n)) : [];
+      if (short.length) return act('move', () => { commandMove(short, e.x, e.y); marker(e.x, e.y, '#3ed04a'); Sound.ack('veh'); });
       // Damaged vehicles selected and your own Service Depot tapped: off for repairs.
       const fix = e.kind === 'bld' && e.def.depot ? mine.filter((u) => canService(u) && u.hp < u.maxHp) : [];
       if (fix.length) return act('move', () => { commandRepair(fix, e); marker(e.x, e.y, '#3ed04a'); Sound.ack('veh'); });
@@ -4105,7 +4108,7 @@ function draw() {
     ui.selbar.hidden = false;
     if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
     const one = sel.length === 1 ? sel[0] : null;
-    ui.selName.textContent = one ? ((lastSeen(one) ? 'LAST SEEN · ' : '') + (one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.wing ? ` · ${one.deck}/${one.def.wing.n} jets ready` : '') + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
+    ui.selName.textContent = one ? ((lastSeen(one) ? 'LAST SEEN · ' : '') + (one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.wing ? ` · ${one.deck}/${one.def.wing.n} jets ready` + (one.spare === undefined ? '' : `, ${one.spare} spare`) : '') + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
     const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
     ui.selHp.style.setProperty('--p', Math.max(0, hp));
     ui.selHp.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';
@@ -4312,6 +4315,7 @@ function draw() {
     const tags = [];
     for (const up of unitUpgrades(u)) tags.push(['up', up.name, `${up.name}: ${up.desc || 'researched'}`]);
     if (u.def.wing) tags.push(['st', `${u.deck}/${u.def.wing.n} jets ready`, 'Carrier jets ready for launch']);
+    if (u.def.wing && u.spare !== undefined) tags.push([u.spare ? 'st' : 'bad', `${u.spare} spare`, 'Spare jets below deck, to replace losses. Restocked beside a Naval Yard']);
     if (u.def.carry) tags.push(['st', `${(u.cargo || []).length}/${u.def.carry} aboard`, 'Passengers aboard']);
     if (u.inHouse) tags.push(['st', 'Garrisoned', 'Firing from a building']);
     if (u.burnT > 0) tags.push(['bad', 'Burning', 'On fire: losing health']);
@@ -4396,7 +4400,7 @@ function draw() {
     let sub = '';
     if (one && one.kind === 'unit') sub = typeof gainsRank === 'function' && gainsRank(one) && HUD4 ? rankTitle(one, one.rank || 0) : one.rank ? VET.names[one.rank] || `Rank ${one.rank}` : (typeof gainsRank === 'function' && gainsRank(one) ? 'Recruit' : '');
     else if (!one) { const vets = sel.filter((e) => e.rank).length; sub = `${types.size} type${types.size > 1 ? 's' : ''}` + (vets ? ` · ${vets} veteran${vets > 1 ? 's' : ''}` : '') + (sel.some((e) => e.team !== G.me) ? ' · not yours' : ''); }
-    if (one && one.def.wing) sub = `${one.deck}/${one.def.wing.n} ready · ${sub}`;
+    if (one && one.def.wing) sub = `${one.deck}/${one.def.wing.n} ready · ${one.spare === undefined ? '' : one.spare + ' spare · '}${sub}`;
     if (one && one.team !== G.me) sub = (sub ? sub + ' · ' : '') + (alliedSides(one.team, G.me) ? 'Ally' : 'Enemy');
     if (lastSeen(one)) sub = (sub ? sub + ' · ' : '') + 'LAST SEEN';   // (R2: a remembered picture: its health and owner as last seen)
     // production in a selected structure of yours: what it makes now and its progress
