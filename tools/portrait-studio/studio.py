@@ -104,6 +104,7 @@ SUBJECTS = {
     'rebels/route':    dict(B_, blend=[], detail='route26', el=26),   # (the game's routepost_*.blend appended read-only inside the detail)
     'rebels/sandstorm': dict(V, model='sandstorm_hd', az=40, el=17, tface=0.0, fill=(0.84, 0.74)),   # the erector two-thirds raised, as the game's cameo
     # Phase 2.7 (agent I): the naval units, afloat in the studio's water (models/navkit.py: water, foam, hulls and fittings)
+    'allies/cvship':   dict(V, model='cvship_hd', az=53, el=25, fill=(0.84, 0.74)),
     'allies/destroyer': dict(V, model='destroyer_hd', az=50, el=20, fill=(0.74, 0.58), trim=0.01, fitz=15.0),   # framed on the hull and bridge; the mast rises into the margin
     'allies/gunboat':  dict(V, model='gunboat_hd', az=48, el=20, fill=(0.74, 0.58), trim=0.01, fitz=9.0),
     'allies/lst':      dict(V, model='lst_hd', az=46, el=24, fill=(0.74, 0.6), trim=0.01, fitz=12.0),   # (higher: the open well deck reads)

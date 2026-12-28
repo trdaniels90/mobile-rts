@@ -4395,6 +4395,7 @@ function draw() {
     let sub = '';
     if (one && one.kind === 'unit') sub = typeof gainsRank === 'function' && gainsRank(one) && HUD4 ? rankTitle(one, one.rank || 0) : one.rank ? VET.names[one.rank] || `Rank ${one.rank}` : (typeof gainsRank === 'function' && gainsRank(one) ? 'Recruit' : '');
     else if (!one) { const vets = sel.filter((e) => e.rank).length; sub = `${types.size} type${types.size > 1 ? 's' : ''}` + (vets ? ` · ${vets} veteran${vets > 1 ? 's' : ''}` : '') + (sel.some((e) => e.team !== G.me) ? ' · not yours' : ''); }
+    if (one && one.def.wing) sub = `${one.deck}/${one.def.wing.n} ready · ${sub}`;
     if (one && one.team !== G.me) sub = (sub ? sub + ' · ' : '') + (alliedSides(one.team, G.me) ? 'Ally' : 'Enemy');
     if (lastSeen(one)) sub = (sub ? sub + ' · ' : '') + 'LAST SEEN';   // (R2: a remembered picture: its health and owner as last seen)
     // production in a selected structure of yours: what it makes now and its progress
