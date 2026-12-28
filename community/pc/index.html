@@ -25,6 +25,18 @@ footer{color:#9eadab;font:13px monospace;line-height:1.6}button{font:inherit;pad
 const el=id=>document.getElementById(id);
 const state=msg=>el('state').textContent=msg;
 const canvas=el('canvas');
+const fast=new URLSearchParams(location.search).get('performance')==='1';
+function sizeGame(){
+ const ratio=Math.min(window.devicePixelRatio||1,1600/innerWidth,900/innerHeight);
+ const w=Math.max(2,Math.round(innerWidth*ratio)),h=Math.max(2,Math.round(innerHeight*ratio));
+ if(canvas.width!==w)canvas.width=w;
+ if(canvas.height!==h)canvas.height=h;
+}
+if(fast){
+ sizeGame();
+ let timer;
+ addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(sizeGame,100)});
+}
 canvas.oncontextmenu=e=>e.preventDefault();
 function fail(e){
  console.error(e);el('cover').hidden=false;state(e.message||String(e));el('retry').hidden=false;el('amount').textContent='';
@@ -35,7 +47,7 @@ async function launch(){
  const req=await fetch('release.json',{cache:'no-store'});
  if(!req.ok)throw Error('Could not load the current release.');
  const info=await req.json();
- el('version').textContent='PC PLAYTEST    /    '+info.version;
+ el('version').textContent='PC PLAYTEST    /    '+info.version+(fast?'    /    PERFORMANCE':'');
  let loaded=0;
  const total=info.size;
  async function part(hash,size){
@@ -75,7 +87,7 @@ async function launch(){
  await new Promise((ok,no)=>{const script=document.createElement('script');script.src=info.glue;script.onload=ok;script.onerror=()=>no(Error('Could not load the engine.'));document.head.append(script)});
  state('Loading engine and terrain…');
  window.coldwaterEngine=async()=>new Response(await unpack(info.files.wasm),{headers:{'Content-Type':'application/wasm'}});
- const engine=new Engine({executable:'game',canvas,canvasResizePolicy:2,focusCanvas:true,args:['--main-pack','game.pck'],onExit:()=>{el('cover').hidden=false;state('Playtest closed');el('retry').hidden=false}});
+ const engine=new Engine({executable:'game',canvas,canvasResizePolicy:fast?0:2,focusCanvas:true,args:['--main-pack','game.pck'],onExit:()=>{el('cover').hidden=false;state('Playtest closed');el('retry').hidden=false}});
  await Promise.all([engine.init('game'),unpack(info.files.pck).then(data=>engine.preloadFile(data,'game.pck'))]);
  state('Preparing the battlefield…');el('amount').textContent='';el('bar').removeAttribute('value');
  await new Promise(r=>setTimeout(r,120));
