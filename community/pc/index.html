@@ -11,26 +11,87 @@ h1{font-size:clamp(2.6rem,7.5vw,7.3rem);line-height:1;margin:12px 0 20px;letter-
 p{max-width:680px;color:#d3dcda;line-height:1.5;margin:0 0 1em}section{max-width:650px;display:flex;align-items:center;justify-content:space-between;font-size:14px}
 progress{display:block;margin:12px 0 24px;width:min(650px,100%);height:7px;border:none;background:#4b5254;accent-color:#e4b674}progress::-webkit-progress-bar{background:#4b5254}progress::-webkit-progress-value{background:#e4b674}
 footer{color:#9eadab;font:13px monospace;line-height:1.6}button{font:inherit;padding:10px 24px;color:white;background:#bb332a;border:0;cursor:pointer;margin-bottom:12px;width:fit-content}
+[hidden]{display:none!important}#choices{display:flex;gap:10px;flex-wrap:wrap;margin:1.2em 0 .6em}#choices button{font-size:17px;background:#142329eb;color:#eee;text-align:left;border:1px solid #809193;border-left:4px solid #dcaf65;transition:background .15s;padding:.8em 1.2em;min-width:225px}#choices button:hover,#choices button:focus-visible{background:#284952}#choices span{font:14px system-ui;display:block;color:#ccdadb;margin-top:5px}#quality{display:block;margin:0 0 1em;accent-color:#e7bc73;font-size:14px}#note{font-size:14px;color:#ffdda5}#status{max-width:680px}main{overflow-y:auto}#windows{color:#e7bc73;font-weight:bold}footer{margin-top:8px}#retry{margin-top:10px}
+@media(max-height:500px){main{align-content:start;padding:3vh 5vw;display:block}header{position:static}h1{font-size:32px;margin:6px 0}footer{display:none}#choices{margin:5px 0}#choices button{font-size:14px;padding:8px;min-width:0}#version{display:none}}
 </style></head>
 <body><canvas id="canvas" tabindex="0" aria-label="Coldwater RTS"></canvas>
 <main id="cover"><header><b>RED HORIZON</b><a href="../">Back to community</a></header>
 <small id="version">PC PLAYTEST</small><h1>Coldwater</h1>
-<p>Click <strong>Deploy</strong> to call in your first rifle squad. Secure oil wells to bring armor into the fight sooner. Right-click a house to garrison it.</p>
-<section><span id="state" role="status">Checking for updates…</span><span id="amount"></span></section>
+<div id="select"><p>Autumn 1989 &nbsp; / &nbsp; Central Europe &nbsp; / &nbsp; 2 vs 2</p>
+<div id="choices"><button id="vp">1 &nbsp; Victory Points<span>Hold the towns. Start with 200 points.</span></button>
+<button id="classic">2 &nbsp; Annihilation<span>Destroy the enemy command bases.</span></button></div>
+<label id="quality"><input type="checkbox" id="fast"> Performance mode &nbsp; · &nbsp; Lighter vegetation and no dynamic shadows</label>
+<p id="note" role="status"></p></div>
+<div id="status" hidden><section><span id="state" role="status">Choose a mode</span><span id="amount"></span></section>
 <progress id="bar" max="100" value="0"></progress>
 <button hidden id="retry" onclick="location.reload()">Try again</button>
-<footer>WASD &nbsp; Pan &nbsp; / &nbsp; Q E &nbsp; Rotate &nbsp; / &nbsp; Middle drag &nbsp; Look around<br>Wheel &nbsp; Zoom &nbsp; / &nbsp; Double Backspace &nbsp; Reset view<br>Left drag &nbsp; Select &nbsp; / &nbsp; Right-click &nbsp; Advance</footer></main>
+</div><a id="windows" href="windows25/Red-Horizon.exe" download>Download for Windows · Auto-updating launcher</a><footer>WASD &nbsp; Pan &nbsp; / &nbsp; Q E &nbsp; Rotate &nbsp; / &nbsp; Middle drag &nbsp; Look around<br>Wheel &nbsp; Zoom &nbsp; / &nbsp; Double Backspace &nbsp; Reset view<br>Left drag &nbsp; Select &nbsp; / &nbsp; Right-click &nbsp; Advance</footer></main>
 <script>
 'use strict';
 const el=id=>document.getElementById(id);
-const state=msg=>el('state').textContent=msg;
+let failed=false,started=false,ready=false,last='Menu',timer;
+function record(stage){
+ last=stage;
+ try{sessionStorage.setItem('coldwater-stage',stage)}catch{}
+}
+function state(msg){
+ if(failed)return;
+ el('state').textContent=msg;record(msg);
+ if(!ready){
+  clearTimeout(timer);timer=setTimeout(()=>{
+   el('retry').hidden=false;
+   el('state').textContent='Still waiting at '+last+'. You can retry in Performance mode.';
+  },90000);
+ }
+}
+function fail(e){
+ if(failed)return;
+ failed=true;clearTimeout(timer);console.error(e);
+ el('cover').hidden=false;el('select').hidden=true;el('status').hidden=false;
+ el('state').textContent=(e.message||String(e))+'  Last step — '+last;
+ el('bar').hidden=true;el('retry').hidden=false;el('amount').textContent='';
+}
+function output(...parts){
+ console.log(...parts);
+ const msg=parts.join(' ');
+ if(!msg.startsWith('Coldwater • ')||failed||ready)return;
+ if(msg.endsWith('Scene ready')){
+  state('Drawing the battlefield…');
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   if(failed)return;
+   clearTimeout(timer);ready=true;record('In match');
+   el('cover').hidden=true;canvas.focus();
+  }));
+ }else state(msg.slice(12)+'…');
+}
 const canvas=el('canvas');
 canvas.addEventListener('pointerdown',e=>{if(e.button===1)canvas.setPointerCapture(e.pointerId)});
 for(const type of ['mousedown','auxclick'])canvas.addEventListener(type,e=>{if(e.button===1)e.preventDefault()});
-const fast=new URLSearchParams(location.search).get('performance')==='1';
-const fit=fast||new URLSearchParams(location.search).get('native')!=='1';
+const params=new URLSearchParams(location.search);
+let fast=params.get('performance')==='1';
+try{
+ const probe=document.createElement('canvas').getContext('webgl2');
+ if(probe){
+  const info=probe.getExtension('WEBGL_debug_renderer_info');
+  const name=info?probe.getParameter(info.UNMASKED_RENDERER_WEBGL):'';
+  if(/SwiftShader|llvmpipe|software|WARP|Microsoft Basic Render/i.test(name)){
+   el('note').textContent='Software rendering detected. Enable hardware acceleration and restart your browser for smoother play.';
+   fast=true;
+  }
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
+ }
+ let old=sessionStorage.getItem('coldwater-stage');
+ if(old&&old!=='In match'&&old!=='Menu'){
+  fast=true;el('note').textContent+=' Previous session stopped during '+old+'. Performance mode selected.';
+ }
+}catch{}
+el('fast').checked=fast;
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail(Error('Graphics context lost. Restart the browser and try Performance mode.'))});
+window.addEventListener('error',e=>{if(started&&e.error)fail(e.error)});
+window.addEventListener('unhandledrejection',e=>{if(started)fail(e.reason||Error('Startup interrupted.'))});
+let fit=fast||new URLSearchParams(location.search).get('native')!=='1';
 function sizeGame(){
- const ratio=Math.min(window.devicePixelRatio||1,(fast?1600:1920)/innerWidth,(fast?900:1080)/innerHeight);
+ const ratio=Math.min(window.devicePixelRatio||1,(fast?1280:1920)/innerWidth,(fast?720:1080)/innerHeight);
  const w=Math.max(2,Math.round(innerWidth*ratio)),h=Math.max(2,Math.round(innerHeight*ratio));
  if(canvas.width!==w)canvas.width=w;
  if(canvas.height!==h)canvas.height=h;
@@ -41,15 +102,13 @@ if(fit){
  addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(sizeGame,100)});
 }
 canvas.oncontextmenu=e=>e.preventDefault();
-function fail(e){
- console.error(e);el('cover').hidden=false;state(e.message||String(e));el('retry').hidden=false;el('amount').textContent='';
-}
 async function launch(){
  if (!window.WebAssembly||!window.DecompressionStream||!window.crypto?.subtle)throw Error('Open this page in an up-to-date desktop browser over HTTPS.');
- if(!document.createElement('canvas').getContext('webgl2'))throw Error('WebGL 2 is unavailable. Enable hardware acceleration in your desktop browser.');
+ if(!window.WebGL2RenderingContext)throw Error('WebGL 2 is unavailable. Enable hardware acceleration in your desktop browser.');
  const req=await fetch('release.json',{cache:'no-store'});
  if(!req.ok)throw Error('Could not load the current release.');
  const info=await req.json();
+ if(info.webRevision!=='28p')throw Error('The browser update is still arriving. Please reload shortly.');
  el('version').textContent='PC PLAYTEST    /    '+info.version+(fast?'    /    PERFORMANCE':'');
  let loaded=0;
  const total=info.size;
@@ -90,7 +149,10 @@ async function launch(){
  await new Promise((ok,no)=>{const script=document.createElement('script');script.src=info.glue;script.onload=ok;script.onerror=()=>no(Error('Could not load the engine.'));document.head.append(script)});
  state('Loading engine and terrain…');
  window.coldwaterEngine=async()=>new Response(await unpack(info.files.wasm),{headers:{'Content-Type':'application/wasm'}});
- const engine=new Engine({executable:'game',canvas,canvasResizePolicy:fit?0:2,focusCanvas:true,args:['--main-pack','game.pck'],onExit:()=>{el('cover').hidden=false;state('Playtest closed');el('retry').hidden=false}});
+ const engine=new Engine({onPrint:output,onPrintError:(...a)=>{
+  console.error(...a);
+  if(/script error|failed to compile|out of memory|texture bank failed|aborted|webgl 2.*unavailable/i.test(a.join(' ')))fail(Error('Game initialization failed. Check hardware acceleration and retry.'));
+ },executable:'game',canvas,canvasResizePolicy:fit?0:2,focusCanvas:true,args:['--main-pack','game.pck'],onExit:()=>fail(Error('Playtest closed.'))});
  state('Preparing the engine…');
  await engine.init('game');
  window.coldwaterEngine=null;
@@ -99,9 +161,17 @@ async function launch(){
  state('Preparing the battlefield…');el('amount').textContent='';el('bar').removeAttribute('value');
  await new Promise(r=>setTimeout(r,120));
  await engine.start();
- state('Preparing effects…');
- for(let i=0;i<4;i++)await new Promise(requestAnimationFrame);
- el('cover').hidden=true;canvas.focus();
 }
-launch().catch(fail);
+function begin(mode){
+ if(started)return;
+ started=true;window.rhMode=mode;fast=el('fast').checked;window.rhEconomy=fast;
+ if(fast)fit=true;
+ if(fit)sizeGame();
+ el('select').hidden=true;el('status').hidden=false;state('Checking for updates…');
+ launch().catch(fail);
+}
+for(const mode of ['vp','classic'])el(mode).onclick=()=>begin(mode);
+document.addEventListener('keydown',e=>{
+ if(!started&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&['1','2'].includes(e.key))begin(e.key==='1'?'vp':'classic');
+});
 </script></body></html>
