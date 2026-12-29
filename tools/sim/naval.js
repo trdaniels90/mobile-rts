@@ -501,6 +501,38 @@ out.mbship = headless.load().get(`Math = Object.create(Math); (${battleshipCheck
     return JSON.stringify(r);
   })()`, ctx));
 }
+// The computer's anti-air against a carrier: sites it goes on to want on each difficulty, with nothing seen and with the ship or a jet in view.
+{
+  const ctx = headless.load();
+  out.antiAir = JSON.parse(vm.runInContext(`(() => {
+    const sites = (diff, what) => {
+      Math.random = rng(5);
+      newWorld('allies', diff, 7, 0, false, 'twinlakes', null, true);
+      G.me = 0;
+      const me = G.teams[0], foe = G.teams[1];
+      me.isAI = me.auto = false;
+      foe.credits = 1e6;
+      const put = (type) => { for (let k = 0; k < NCELLS; k++) { const x = cellX(k), y = cellY(k), d = BUILD_DEFS[type]; let ok = x > 3 && y > 3 && x < MAP - 8 && y < MAP - 8;
+        for (let j = 0; j < d.h && ok; j++) for (let i = 0; i < d.w; i++) if (!freeCell(idx(x + i, y + j))) ok = false;
+        if (ok) { const b = addBuilding(type, foe, x, y); b.buildT = 1; return b; } } };
+      for (const t of ['cy', 'refinery', 'refinery', 'refinery', 'barracks', 'factory', 'factory', 'dome', 'tech', 'airfield', 'helipad', 'depot', 'subpen', ...Array(12).fill('apower')]) put(t);
+      updatePower();
+      G.t = 600;
+      if (what) {
+        const s = addUnit('cvship', me, 50 * CELL, 51 * CELL), x = what === 'jet' ? 80 * CELL : s.x, y = what === 'jet' ? 80 * CELL : s.y;
+        if (what === 'jet') { const j = addUnit('cvjet', me, x, y); j.carrier = s.id; j.as = 'fly'; s.wing[0].id = j.id; }
+        G.sweeps = [{ team: 1, x, y, r: 3, until: G.t + 1e4 }];
+        update(1 / 30);
+      }
+      let n = 0;
+      for (let i = 0; i < 80; i++) for (const slot of ['structure', 'defense']) { const t = aiNextStructure(foe, aiCount(foe), slot); if (t === 'sam') n++; if (t) put(t); }
+      return { sites: n, saw: !!foe.sawAir, inView: aiAirInView(foe) };
+    };
+    const r = {};
+    for (const d of ['easy', 'normal', 'hard']) for (const w of ['', 'ship', 'jet']) r[d + (w && '-' + w)] = sites(d, w);
+    return JSON.stringify(r);
+  })()`, ctx));
+}
 // The computer: a 1 v 1 on its own, both sides computer.
 {
   const ctx = headless.load(), run = (s) => vm.runInContext(s, ctx);
@@ -531,6 +563,11 @@ const bad = want.filter((k) => out[k] !== true);
 for (const [k, ok] of Object.entries(out.mbship)) if (ok !== true) bad.push('mbship.' + k);
 for (const [key, pass] of Object.entries(out.wing)) if (!pass) bad.push('wing.' + key);
 for (const [key, pass] of Object.entries(out.stock)) if (!pass) bad.push('stock.' + key);
+{
+  const a = out.antiAir;
+  if (a['easy-ship'].sites !== a.easy.sites) bad.push('antiAir.easy');
+  for (const d of ['normal', 'hard']) for (const w of ['ship', 'jet']) if (!(a[d + '-' + w].saw && a[d + '-' + w].sites > a[d].sites) || a[d].saw) bad.push(`antiAir.${d}-${w}`);
+}
 if (out.dryCells || out.ferryDry || out.ferryAboard !== 8 || out.ferryVehicles !== 2 || out.ferryUnloaded !== 8 || out.unloadAtLanded !== 3 || out.yardNeeds.some(Boolean)) bad.push('ferry/dry/needs');
 if (typeof out.underBridge === 'object' && (!out.underBridge.crossed || out.underBridge.hitPier || !out.underBridge.piers)) bad.push('underBridge');
 if (out.ai.err || (out.ai.plans.some((p) => p && p.ok) && (!out.ai.everSeen.yards || !out.ai.everSeen.ships))) bad.push('ai');   // (on a map where its water reaches no enemy the computer builds no yard)

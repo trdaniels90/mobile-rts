@@ -4656,7 +4656,7 @@ function damage(t, amount, wh, attacker, from, splashed) {
   if (t.def && t.def.harvester && attacker && hostile(attacker.team, t.team)) truckRetreat(t, attacker);
   // A structure shot at from outside the base zone: answer the fire wherever it comes from.
   else if (t.kind === 'bld' && attacker && attacker.kind === 'unit' && !isAirborne(attacker)) team.baseHit = { x: attacker.x, y: attacker.y, until: G.t + 8 };
-  if (attacker && attacker.cls === 'air' && !attacker.def.scripted && G.teams[t.team]) { const tm = G.teams[t.team]; tm.airHit = { x: t.x, y: t.y, t: G.t }; tm.sawAir = true; }   // where enemy aircraft strike
+  if (attacker && attacker.cls === 'air' && (!attacker.def.scripted || attacker.carrier) && G.teams[t.team]) { const tm = G.teams[t.team]; tm.airHit = { x: t.x, y: t.y, t: G.t }; tm.sawAir = true; }   // where enemy aircraft strike
   // Shot at while guarding or on the attack: turn on the shooter, wherever it is, unless
   // already trading fire with an enemy unit in range.
   if (attacker && attacker.alive && hostile(attacker.team, t.team) && t.kind === 'unit' && t.alive && t.cls !== 'air' && !t.def.harvester &&

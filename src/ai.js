@@ -51,7 +51,7 @@ function aiNextStructure(team, c, slot = 'structure') {
   // Normal and Hard: one AA site from 2:00 (up by about 2:30) whether or not it has seen aircraft (beside the
   // Construction Yard), and a second as soon as enemy aircraft turn up. These come before anything else.
   const A = aiOf(team);
-  if (enemyUnitsOf(team.id).some((u) => u.cls === 'air' && !u.def.scripted && sideSees(team.id, u))) team.sawAir = true;   // (R2: aircraft it has seen)
+  if (aiAirInView(team)) team.sawAir = true;   // (R2: aircraft it has seen)
   if (A.adapt && available(team, aa) && n(aa) < (team.sawAir ? 2 : G.t >= 120 ? 1 : 0)) { const r = take(aa); if (r) return r; }
   // An Outpost with no refinery beside it yet comes first: that is what it was sent out for.
   const outpostRef = aiOutpostForRefinery(team);
@@ -61,7 +61,7 @@ function aiNextStructure(team, c, slot = 'structure') {
   }
   // How many defences it may have depends on the difficulty; more AA once the enemy flies.
   const capMain = Math.round(A.defMax * 0.6), capInf = A.defMax - capMain;
-  const enemyAir = aiSeenCount(team, 'air', enemyUnitsOf(team.id).filter((u) => u.cls === 'air' && !u.def.scripted && sideSees(team.id, u)).length);   // (R2: as many as it has seen lately)
+  const enemyAir = aiSeenCount(team, 'air', aiAirInView(team));   // (R2: as many as it has seen lately)
   if (enemyAir) team.sawAir = true;
   const aaWant = team.sawAir ? Math.min(A.aaMax, A.aa + Math.ceil(enemyAir / 2)) : A.aa;
   const fast = A.econ.fast;   // Normal and Hard: the second refinery straight after the Barracks
@@ -624,6 +624,12 @@ function aiSeenCount(team, k, n) {
   const S = team.aiSeen || (team.aiSeen = {}), r = S[k];
   if (!r || n >= r.n || G.t - r.t > AI_SEEN_T) S[k] = { n, t: G.t };
   return S[k].n;
+}
+// Enemy aircraft in its view. An Aircraft Carrier counts as the jets on its deck, whether they are up or not (Jamie, 2026-12-29); a
+// carrier jet counts by itself while its ship is out of view. (Drop Planes and the like do not count.)
+function aiAirInView(team) {
+  const seen = enemyUnitsOf(team.id).filter((u) => (u.cls === 'air' || u.def.wing) && sideSees(team.id, u));
+  return seen.reduce((n, u) => n + (u.def.wing ? u.def.wing.n : u.carrier ? (seen.some((s) => s.id === u.carrier) ? 0 : 1) : u.def.scripted ? 0 : 1), 0);
 }
 function aiRouteTrail(team) {
   const A = team.routeAi || (team.routeAi = { trail: [], at: 0, sent: 0 });
@@ -1859,7 +1865,7 @@ function aiThink(team) {
   aiSquads(team);
   if (team.faction === 'rebels') aiRoute(team);
   if (team.faction === 'soviets') aiSignals(team);   // (round 17: income.js)
-  if (enemyUnitsOf(team.id).some((u) => u.cls === 'air' && !u.def.scripted && sideSees(team.id, u))) team.sawAir = true;   // (R2: aircraft it has seen)
+  if (aiAirInView(team)) team.sawAir = true;   // (R2: aircraft it has seen)
   const b2 = aiOf(team).planner ? aiBase2(team) : null;
   const rebuilding = aiRebuild(team, c);
   const SLOTS = ['structure', 'defense'];   // the main queue and the defence queue build side by side

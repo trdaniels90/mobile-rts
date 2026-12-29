@@ -3689,7 +3689,9 @@ The reference is the Aircraft Carrier and its plane in [OpenRA/ra2](https://gith
   once moored. A side needs open water for the hull (`berthAt`); the side new ships leave by is taken only when it is much nearer. With no side
   free, or on Hold Position or Stop, it restocks from where it lies. On its next order it slides clear first. `u.dock` holds the stage.
 - Fighters parked at an Airfield take off against carrier jets within 20 cells of their base, as against any aircraft
-  (world.js `scramble`). The computer does not count these jets when it decides on more anti-air.
+  (world.js `scramble`).
+- The computer (Normal and Hard) answers a carrier as it does other aircraft: seeing the ship, a jet of it, or being bombed by one means
+  more anti-air sites, Rocket Soldiers and fighters. A carrier in view counts as 3 aircraft (ai.js `aiAirInView`); Easy does not adapt.
 - With two other warships afloat and enough credits, the Allied computer can include one carrier on Normal
   or two on Hard in its usual fleet. Easy builds none. Carriers follow hunting escorts on guard.
 
