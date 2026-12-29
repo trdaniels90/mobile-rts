@@ -464,10 +464,24 @@ out.mbship = headless.load().get(`Math = Object.create(Math); (${battleshipCheck
     aiFleet(me, { navyard: 1 }, 0, false);
     r.aiReturns = ship.restocking && until(60, () => !!restockYard(ship));
     const t0 = G.t;
-    r.restocked = until(90, () => wingLeft(ship) === 8 && ship.deck === 3) && G.t - t0 > 55 && G.t - t0 < 80 && ship.spare === 5 && me.credits === funds;
+    r.restocked = until(120, () => wingLeft(ship) === 8 && ship.deck === 3) && G.t - t0 > 60 && G.t - t0 < 100 && ship.dock && ship.dock.st === 'moored' && ship.spare === 5 && me.credits === funds;
     r.neverOver = !until(20, () => wingLeft(ship) > 8);
     aiFleet(me, { navyard: 1 }, 0, false);
     r.aiReady = !ship.restocking;
+    // Four more told to go to the yard: each takes a free side and lies along it, clear of the yard; with none left the last restocks nearby.
+    const alongside = (u) => { const d = u.dock, across = d && d.k % 2 ? Math.abs(Math.cos(u.face)) : d && Math.abs(Math.sin(u.face)); return !!d && d.st === 'moored' && across < 0.05 && distTo(u, yard) > 14 && distTo(u, yard) < 22; };
+    const more = [[34, 46], [46, 46], [34, 54], [46, 54]].map(([cx, cy]) => { const u = addUnit('cvship', me, cx * CELL, cy * CELL); u.spare = 0; return u; });
+    commandMove(more, yard.x, yard.y);
+    until(90);
+    const moored = [ship, ...more].filter(alongside);
+    r.sides = moored.length === 4 && new Set(moored.map((u) => u.dock.k)).size === 4;
+    r.noneFree = until(60, () => more.every((u) => wingLeft(u) === 8));
+    // A move order: it slides clear, then sails; the side is free again.
+    const gone = more.find(alongside), k = gone.dock.k, face = gone.face, goal = at(28, 50);
+    commandMove([gone], goal.x, goal.y);
+    let cut = Infinity;
+    r.castsOff = until(60, () => { cut = Math.min(cut, distTo(gone, yard)); return !gone.dest && !gone.needPath; }) && cut > 14 && !gone.dock && Math.hypot(gone.x - goal.x, gone.y - goal.y) < CELL * 2 && !!berthAt(gone, yard, k);
+    for (const u of more) kill(u, null);
     // Away from the yard nothing is restocked.
     ship.spare = 2;
     yard.alive = false;

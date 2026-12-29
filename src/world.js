@@ -2456,6 +2456,7 @@ function homeFree(u, x, y) {
 }
 function holdsSpot(u) { return !teamOf(u).isAI && stanceOf(u) === 'hold'; }
 function followPath(u, dt) {
+  if (u.dock && stepDock(u, dt)) return false;   // (a carrier coming alongside its yard, or casting off)
   if (!u.dest) return true;
   if (u.needPath || !u.path) return false;
   if (u.pathIdx >= u.path.length) { u.dest = null; return true; }
@@ -5379,8 +5380,10 @@ function serviceWing(u, dt) {
     replacing.replace = Math.max(0, replacing.replace - dt);
     if (!replacing.replace) { u.spare--; aboard(replacing); replacing = null; }
   }
-  // Beside a Naval Yard with no strike under way: a new jet each `restock` s, onto the deck if a slot has no spare to fill it.
-  if (wingLeft(u) >= u.def.wing.stock || u.target || u.wing.some((s) => s.id) || !restockYard(u)) { u.stockT = 0; return; }
+  // Alongside a Naval Yard with no strike under way: a new jet each `restock` s, onto the deck if a slot has no spare to fill it.
+  // Near one it pulls up by itself. With no side free (or told to hold its place) it takes them on from where it lies.
+  const yard = wingLeft(u) < u.def.wing.stock && !u.target && !u.wing.some((s) => s.id) && restockYard(u);
+  if (!yard || (u.dock ? u.dock.st !== 'moored' : u.dest || u.needPath || (!u.stockT && u.order.type === 'guard' && !u.order.hold && u.cstance !== 'hold' && !stoppedSpot(u) && dockShip(u, yard)))) { u.stockT = 0; return; }
   u.stockT += dt;
   if (u.stockT < u.def.wing.restock) return;
   u.stockT = 0;
@@ -5390,7 +5393,124 @@ function serviceWing(u, dt) {
 // A carrier's jets in all: on the deck, in the air and below.
 const wingLeft = (u) => u.spare + u.wing.filter((s) => !s.replace).length;
 const RESTOCK_R = 5;   // cells from the Naval Yard's edge
-const restockYard = (u) => ENT('bld').find((b) => b.alive && b.kind === 'bld' && b.type === u.def.producer && b.buildT >= 1 && !(b.sellT > 0) && alliedSides(b.team, u.team) && distTo(u, b) <= RESTOCK_R * CELL);
+const isYardOf = (u, b) => !!b && b.alive && b.kind === 'bld' && b.type === u.def.producer && b.buildT >= 1 && !(b.sellT > 0) && alliedSides(b.team, u.team);
+const restockYard = (u) => ENT('bld').find((b) => isYardOf(u, b) && distTo(u, b) <= RESTOCK_R * CELL);
+
+// Mooring: a carrier lies along a side of the yard, its hull parallel to it. It sails to a point off that side, then comes in
+// sideways while it turns; on its next order it slides clear before it sails. u.dock = { id, k, st, ... }: the yard, the side
+// (BERTH_N) and the stage, go (sailing there), in (coming alongside), moored, out (casting off).
+const BERTH_N = [[0, -1], [1, 0], [0, 1], [-1, 0]], BERTH_GAP = 4, BERTH_SPEED = 16, BERTH_TURN = 0.7, BERTH_TIME = 25;
+// How far out from the yard's middle the ship's middle lies on side k with its hull at angle a to that side (its end clear of the yard).
+const berthOut = (u, b, k, a) => (k % 2 ? b.w : b.h) * CELL / 2 + BERTH_GAP + Math.abs(Math.cos(a)) * u.def.size.wid / 2 + Math.abs(Math.sin(a)) * u.def.size.len / 2;
+// Side k of yard b for ship u, or null where there is no water for it or another ship lies there.
+function berthAt(u, b, k) {
+  const [nx, ny] = BERTH_N[k], half = Math.floor((k % 2 ? b.h : b.w) / 2), mx = b.cx + Math.floor(b.w / 2), my = b.cy + Math.floor(b.h / 2);
+  const deep = Math.floor((k % 2 ? b.w : b.h) / 2), long = Math.ceil(u.def.size.len / 2 / CELL - 0.5);
+  let exit = false;
+  for (let row = 1; row <= 2; row++) for (let i = row === 1 ? -long : -half; i <= (row === 1 ? long : half); i++) {
+    const x = mx + nx * (deep + row) - ny * i, y = my + ny * (deep + row) + nx * i;
+    if (!inMap(x, y) || !navFree(idx(x, y))) return null;
+    if (idx(x, y) === b.exitCell) exit = true;
+  }
+  const mid = idx(mx + nx * (deep + 1), my + ny * (deep + 1));
+  if (navCells().body[mid] !== shipBody(u) || !navOpens(mid, b)) return null;
+  const at = berthOut(u, b, k, 0), off = berthOut(u, b, k, Math.PI / 2);
+  const p = { id: b.id, k, x: b.x + nx * at, y: b.y + ny * at, ax: b.x + nx * off, ay: b.y + ny * off, exit };
+  const len = u.def.size.len / 2, line = (x, y, dx, dy, L) => [-1, -0.5, 0, 0.5, 1].map((t) => [x + dx * L * t, y + dy * L * t]), spine = (d) => Math.max(0, d.size.len - d.size.wid) / 2, mine = line(p.x, p.y, -ny, nx, spine(u.def));   // (hulls as capsules, as in shipSeparate)
+  for (const o of ENT('unit')) {
+    if (o === u || !o.alive || !o.def.naval || !o.def.size) continue;
+    if (o.dock && o.dock.id === b.id && o.dock.k === k) return null;
+    if (o.dest || o.needPath || (o.dock && !atBerth(o)) || Math.hypot(o.x - p.x, o.y - p.y) > len + o.def.size.len) continue;   // (only one lying there, not one on its way past)
+    const gap = (u.def.size.wid + o.def.size.wid) / 2 + 2;
+    if (line(o.x, o.y, Math.cos(o.face), Math.sin(o.face), spine(o.def)).some((q) => mine.some((m) => Math.hypot(m[0] - q[0], m[1] - q[1]) < gap))) return null;
+  }
+  return p;
+}
+const atBerth = (u) => !!u.dock && (u.dock.st === 'in' || u.dock.st === 'moored');
+// The way round yard b (and whatever lies along it) to berth p: the corners to sail by, none when the straight line is clear.
+const BERTH_CLEAR = CELL * 4.75;
+function roundYard(u, b, p) {
+  const R = BERTH_CLEAR, box = R - CELL * 1.5, end = { x: p.ax, y: p.ay };
+  const clear = (a, c) => { for (let i = 1; i < 16; i++) { const x = a.x + (c.x - a.x) * i / 16 - b.x, y = a.y + (c.y - a.y) * i / 16 - b.y; if (Math.abs(x) < box && Math.abs(y) < box && !(c === end && Math.hypot(x - end.x + b.x, y - end.y + b.y) < CELL * 1.7)) return false; } return true; };
+  const wet = (q) => q.x > 0 && q.y > 0 && q.x < WORLD && q.y < WORLD && navFree(cellOfPos(q.x, q.y)) && navBodyOf(q.x, q.y) === shipBody(u);
+  if (clear(u, end)) return [];
+  const Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => ({ x: b.x + x * R, y: b.y + y * R })).filter(wet);
+  let best = [], bd = Infinity;
+  const walk = (at, way, d) => {
+    if (way.length && clear(at, end)) { const t = d + Math.hypot(end.x - at.x, end.y - at.y); if (t < bd) { bd = t; best = way; } return; }
+    if (way.length < 3) for (const q of Q) if (!way.includes(q) && (!way.length || clear(at, q))) walk(q, [...way, q], d + Math.hypot(q.x - at.x, q.y - at.y));
+  };
+  walk(u, [], 0);
+  return best;
+}
+// Send ship u alongside yard b: its nearest free side, the one new ships come out of only when it is much nearer. False: none free.
+function dockShip(u, b) {
+  let best = null, bd = Infinity;
+  for (let k = 0; k < 4; k++) {
+    const p = berthAt(u, b, k);
+    if (!p) continue;
+    const d = Math.hypot(p.ax - u.x, p.ay - u.y) + (p.exit ? CELL * 6 : 0);
+    if (d < bd) { bd = d; best = p; }
+  }
+  if (!best) return false;
+  const way = roundYard(u, b, best);
+  u.dock = { ...best, st: 'go', t: 0, way };
+  u.order = { type: 'move', x: best.ax, y: best.ay, dock: true };
+  u.target = null;
+  goTo(u, (way[0] || { x: best.ax }).x, (way[0] || { y: best.ay }).y, true);
+  return true;
+}
+// One step of the above, from followPath. True while it has the helm.
+function stepDock(u, dt) {
+  const d = u.dock, b = G.byId.get(d.id), [nx, ny] = BERTH_N[d.k], told = !!u.order.dock;
+  const letGo = () => { u.dock = null; return false; };
+  const slide = (gx, gy, v) => { const x = gx - u.x, y = gy - u.y, l = Math.hypot(x, y); return l < 0.05 || tryMove(u, x / l * Math.min(l, v * dt), y / l * Math.min(l, v * dt)); };
+  d.t += dt;
+  if (d.st !== 'out' && !isYardOf(u, b)) return letGo();
+  if (d.st === 'go') {
+    if (!told) return letGo();
+    const off = Math.hypot(d.ax - u.x, d.ay - u.y);
+    if (d.t > 0.5 && off < CELL * 6) {   // (taken by another meanwhile: a different side)
+      d.t = 0;
+      if (!berthAt(u, b, d.k)) return dockShip(u, b) ? false : letGo();
+    }
+    if (d.way.length) {
+      if (u.needPath || (u.dest && Math.hypot(d.way[0].x - u.x, d.way[0].y - u.y) > CELL)) return false;
+      d.way.shift();
+      const g = d.way[0] || { x: d.ax, y: d.ay };
+      goTo(u, g.x, g.y, true);
+      return false;
+    }
+    if (u.needPath || (u.dest && off > CELL * 0.6)) return false;
+    if (off > CELL * 3) return letGo();
+    u.dest = u.path = null; d.st = 'in'; d.t = 0;
+  }
+  if (d.st === 'in') {
+    if (!told) d.st = 'out';
+    else {
+      const along = Math.atan2(nx, -ny), f = Math.cos(u.face - along) < 0 ? along + Math.PI : along;
+      u.face = turnToward(u.face, f, BERTH_TURN * dt);
+      const a = angDiff(f, u.face), out = berthOut(u, b, d.k, a);
+      slide(b.x + nx * out, b.y + ny * out, BERTH_SPEED);
+      if (Math.hypot(d.x - u.x, d.y - u.y) < 1 && Math.abs(a) < 0.02) { u.face = f; d.st = 'moored'; setGuard(u, d.x, d.y); return true; }
+      if (d.t > BERTH_TIME) { setGuard(u); u.order.hold = true; return letGo(); }   // (shoved aside: it stays where it is)
+      return true;
+    }
+  }
+  if (d.st === 'moored') {
+    if (!u.dest && !u.needPath) {
+      const off = Math.hypot(d.x - u.x, d.y - u.y);
+      if (off > CELL) return letGo();
+      if (off > 1) slide(d.x, d.y, BERTH_SPEED / 2);
+      return true;
+    }
+    d.st = 'out';
+  }
+  if (!u.dest && !u.needPath) return letGo();   // (stopped)
+  if (u.needPath) return true;
+  if (!b || (u.x - b.x) * nx + (u.y - b.y) * ny > berthOut(u, b, d.k, Math.PI / 2) - 6 || !slide(u.x + nx * CELL, u.y + ny * CELL, BERTH_SPEED * 1.4)) { goTo(u, u.dest.x, u.dest.y, true); return letGo(); }
+  return true;
+}
 
 function wingTarget(u, t) {
   return t && t.alive && t.cls !== 'air' && !t.inHouse && !camoHidden(t, u.team) &&
@@ -8583,6 +8703,11 @@ function commandMove(units, x, y) {
   sorted.forEach((u, i) => {
     const s = spots[i];
     u.target = null; u.staged = false; u.defending = false; u.homeward = false; takeOver(u, 'move');
+    if (u.def.wing) {   // onto a Naval Yard: alongside it
+      const b = ENT('bld').find((e) => isYardOf(u, e) && x >= e.cx * CELL && x < (e.cx + e.w) * CELL && y >= e.cy * CELL && y < (e.cy + e.h) * CELL);
+      if (b && (u.dock && u.dock.id === b.id && u.dock.st === 'moored' || dockShip(u, b))) return;
+      if (b) { const d = Math.hypot(u.x - b.x, u.y - b.y) || 1, r = Math.min(d, CELL * 6); s.x = b.x + (u.x - b.x) / d * r; s.y = b.y + (u.y - b.y) / d * r; }   // every side taken: it waits a little way off
+    }
     if (u.def.harvester) {
       const c = cellOfPos(x, y);
       if (G.ore[c] > 0) { u.hcell = c; u.hs = 'seek'; u.field = fieldAt(c) || u.field; u.fieldPick = !!fieldAt(c); goTo(u, x, y); }   // sent to a field: it keeps coming back until the field is bare
@@ -8743,6 +8868,8 @@ function shipSeparate(ships) {
   const H = ships.map(hull);
   for (let i = 0; i < ships.length; i++) for (let j = i + 1; j < ships.length; j++) {
     const a = ships[i], o = ships[j], A = H[i], B = H[j];
+    if (atBerth(a) && atBerth(o) && a.dock.id === o.dock.id) continue;   // (on two sides of one yard: closer than SHIP_GAP at the corner, but clear)
+    if ((atBerth(a) && o.squeezeT > G.t) || (atBerth(o) && a.squeezeT > G.t)) continue;   // (one that cannot get past a moored ship: followPath's squeeze)
     if (Math.abs(o.x - a.x) > A.reach + B.reach || Math.abs(o.y - a.y) > A.reach + B.reach) continue;
     // the closest points of the two hull lines (the nearer of the four end-to-line distances: exact unless the lines cross)
     let best = null;
@@ -8762,7 +8889,7 @@ function shipSeparate(ships) {
     if (best.d < 0.01) { nx = o.x - a.x; ny = o.y - a.y; if (Math.hypot(nx, ny) < 0.01) { nx = Math.random() - 0.5; ny = Math.random() - 0.5; } }
     const n = Math.hypot(nx, ny); nx /= n; ny /= n;
     const push = Math.min(4, (rr - best.d) * 0.5);
-    const wa = a.moving ? 0.5 : 1, wo = o.moving ? 0.5 : 1, ws = wa + wo;
+    const wa = atBerth(a) ? 0.02 : a.moving ? 0.5 : 1, wo = atBerth(o) ? 0.02 : o.moving ? 0.5 : 1, ws = wa + wo;
     tryMove(a, -nx * push * 2 * wa / ws, -ny * push * 2 * wa / ws); tryMove(o, nx * push * 2 * wo / ws, ny * push * 2 * wo / ws);
   }
 }

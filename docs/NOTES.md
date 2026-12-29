@@ -3683,7 +3683,11 @@ The reference is the Aircraft Carrier and its plane in [OpenRA/ra2](https://gith
 - **A limited wing (owner, 2026-12-28).** `wing.stock` 8 jets in all: 3 on the deck and 5 spares (`u.spare`). Only jets shot down
   count. Out of spares an empty slot stays empty, and with no jets the ship neither attacks nor hunts. Within `RESTOCK_R` 5 cells of a
   Naval Yard (its own side's or an ally's), with no target and no jet in the air, it takes on one jet every `wing.restock` 8 seconds,
-  free: about a minute from empty. Tapping the yard sends it there. The computer's carriers go back at two jets or fewer and stay until full.
+  free: about a minute from empty. The computer's carriers go back at two jets or fewer and stay until full.
+- **Alongside the yard (2026-12-29).** Tapping the yard, or stopping within 5 cells of it short of jets, brings the ship to the nearest free side
+  (world.js `dockShip`): it sails round the yard and any ship lying there (`roundYard`), turns parallel as it comes in sideways, and loads only
+  once moored. A side needs open water for the hull (`berthAt`); the side new ships leave by is taken only when it is much nearer. With no side
+  free, or on Hold Position or Stop, it restocks from where it lies. On its next order it slides clear first. `u.dock` holds the stage.
 - Fighters parked at an Airfield take off against carrier jets within 20 cells of their base, as against any aircraft
   (world.js `scramble`). The computer does not count these jets when it decides on more anti-air.
 - With two other warships afloat and enough credits, the Allied computer can include one carrier on Normal

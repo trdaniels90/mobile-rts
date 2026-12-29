@@ -1501,6 +1501,7 @@ function aiFleet(team, c, money, capped) {
     if (wingLeft(u) >= u.def.wing.stock) u.restocking = false;
     else if (wingLeft(u) <= 2 && !u.restocking) u.restocking = true;
     if (!u.restocking || u.needPath || u.dest || restockYard(u)) continue;
+    if (dockShip(u, home)) continue;   // alongside the yard, or near it when every side is taken
     const s = waterSpot(home.x, home.y, 5, shipBody(u));
     if (s) { commandMove([u], s.x, s.y); u.manual = false; u.manualFrom = undefined; }
   }
