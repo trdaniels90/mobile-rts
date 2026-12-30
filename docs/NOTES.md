@@ -3644,6 +3644,57 @@ went back to 60 at every touch), drawing 8-14 ms: the heat was steady near-60 fp
   (houses, Construction Yard pieces), none of them soldiers; with HD on (`?hd=1`), 144 ejected pilots (`Ipilot*`, not a unit
   type, so never baked) and some village props. Measure memory over http, never from a file.
 
+## Soviet Missile Battleship (friend/missile-battleship, #18)
+
+Single player and online use the same rules. **The server must match** the released client for online play.
+The Submarine Pen builds `mbship` for the Soviets once they have a Tech Center. OpenRA's Red Alert Cruiser
+(CA) supplies the ship figures and its Missile Submarine (MSUB) supplies the SubMissile weapon and armour multipliers.
+
+- Cost 2400, 800 HP, heavy armour, speed 26, turn 1.1, sight 7 cells. Radius 16, hull 50 by 16, tz 9.
+- The hull turns to aim. Four missiles do 250 base damage each, 0.4 s apart, with a 12 s reload. Splash 26,
+  spread 28. MSL deals 80% to infantry, 48% to light armour, 30% to heavy armour, 50% to buildings and 0% to air.
+- Range 72 to 384 px (3 to 16 cells, capped at NAV_NEAR). A spotter can extend the ship's view of the target.
+  Each launch needs live sight. On a direct order inside three cells the ship backs away on water.
+  Sentinels can intercept the missiles like V2s. Water impacts throw spray. The ship has no air defence,
+  submarine detection or depth charges.
+- With two Submarines afloat and 2400 credits available, the Soviet computer can include one in its usual fleet
+  on Normal or two on Hard. Easy builds none.
+
+## Allied Aircraft Carrier (friend/aircraft-carrier, #19)
+
+Single player and online use the same rules. For online battles **the server must match** the client.
+The reference is the Aircraft Carrier and its plane in [OpenRA/ra2](https://github.com/OpenRA/ra2)
+(rules and weapons). The cost here is $2,600, up from $2,000 in the mod.
+
+- The Allied Naval Yard builds `cvship` with a Tech Center. Heavy armour, 800 HP, speed 35, turn 0.9,
+  sight 7 cells, radius 18, hull 84 by 28 (60 by 20 at first; the owner asked for a bigger ship with more detail), tz 10. It has no guns, anti-air weapons, depth charges or detection.
+- Three Carrier Jets (`cvjet`) launch about 0.6 seconds apart within 480 px (20 cells). Each has air armour,
+  75 HP, speed 160, turn 2.4, sight 2 cells and radius 7. Three HE missiles per sortie deal 80 base damage
+  each at 120 px range, 0.45 seconds apart. Jets attack ground and surface targets, even far inland.
+  Units need live sight at launch and at each shot. Orders can also target remembered structures.
+- The jets use the deck (world.js `CV_DECK`, `deckRun`, `deckStep`; the same spots are painted in models.js `carrierModel`).
+  One is shot off the bow catapult, one off the waist one, and the third taxis from the stern to the waist one. Coming home
+  each passes the ship, turns in astern and lands on the angled lane, 0.7 seconds apart, then taxis to its spot. The legs are
+  measured from the hull, so they hold while the ship sails or turns. `u.apron` has one bit for each jet standing on the deck
+  (`u.deck` counts the ready ones). A wave comes about 2 seconds later than when jets flew straight to the hull.
+- Command the ship. Jets return when orders change or their target dies. They rearm in 12 seconds and the
+  ship replaces losses from its spares, one every 12 seconds. If the ship sinks its airborne jets crash. Kills
+  credit the carrier. Jets need no Airfield or unit slots. Saves and online snapshots include airborne jets.
+- **A limited wing (owner, 2026-12-28).** `wing.stock` 8 jets in all: 3 on the deck and 5 spares (`u.spare`). Only jets shot down
+  count. Out of spares an empty slot stays empty, and with no jets the ship neither attacks nor hunts. Within `RESTOCK_R` 5 cells of a
+  Naval Yard (its own side's or an ally's), with no target and no jet in the air, it takes on one jet every `wing.restock` 8 seconds,
+  free: about a minute from empty. The computer's carriers go back at two jets or fewer and stay until full.
+- **Alongside the yard (2026-12-29).** Tapping the yard, or stopping within 5 cells of it short of jets, brings the ship to the nearest free side
+  (world.js `dockShip`): it sails round the yard and any ship lying there (`roundYard`), turns parallel as it comes in sideways, and loads only
+  once moored. A side needs open water for the hull (`berthAt`); the side new ships leave by is taken only when it is much nearer. With no side
+  free, or on Hold Position or Stop, it restocks from where it lies. On its next order it slides clear first. `u.dock` holds the stage.
+- Fighters parked at an Airfield take off against carrier jets within 20 cells of their base, as against any aircraft
+  (world.js `scramble`).
+- The computer (Normal and Hard) answers a carrier as it does other aircraft: seeing the ship, a jet of it, or being bombed by one means
+  more anti-air sites, Rocket Soldiers and fighters. A carrier in view counts as 3 aircraft (ai.js `aiAirInView`); Easy does not adapt.
+- With two other warships afloat and enough credits, the Allied computer can include one carrier on Normal
+  or two on Hard in its usual fleet. Easy builds none. Carriers follow hunting escorts on guard.
+
 ## Ships: Naval Yard, Submarine Pen and naval units (contributor's change by JGFortanelli, branch `friend/naval-units`, not released; owner OK'd for both modes; the server must match)
 
 - **Structures** (data.js `water: true`): Naval Yard (Allies, $1000) and Submarine Pen (Soviets, $800), 3 x 3, 1000 health, -30 power,

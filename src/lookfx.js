@@ -159,7 +159,7 @@ function fxBlast(S, x, y, h0, size, debris) {
   }
   if (big) S.rings.push({ x, y, h: h0, R0: s * 0.6, R1: s * (4 + s * 0.12), t: 0, life: 0.45 + s * 0.012 });
   const dug = G.craters && G.craters.slice(-24).some((c) => Math.abs(c[0] - x) < 14 && Math.abs(c[1] - y - (size > 0 ? 0 : 0)) < 18);   // (a dug crater: its own picture, no soot over it)
-  if ((debris || big) && h0 < 6 && !dug) {   // a scorch mark that outlasts the game's own crater
+  if ((debris || big) && h0 < 6 && !dug && G.terr[cellOfPos(x, y)] !== 4) {   // a scorch mark that outlasts the game's own crater
     if (S.scorch.length >= SCORCH_MAX) S.scorch.shift();
     S.scorch.push({ x, y, R: s * (1.7 + r() * 0.5), a: r() * Math.PI, t: 0, life: SCORCH_LIFE * (0.7 + 0.3 * Math.min(1, s / 18)) });
   }

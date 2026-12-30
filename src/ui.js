@@ -1613,7 +1613,7 @@ function draw() {
           drawHealth(v, e, (bx[0] + bx[2]) / 2, bx[1] - 6, Math.min(48, e.w * CELL - 8));
           if (sel && e.def.crew && alliedSides(e.team, G.me)) drawCrew(v, e, bx);
         } else {
-          const inf = e.cls === 'inf', ik = inf ? visK : 1, r = inf ? Math.round(e.def.r * INF_SCALE * ik) + 2 : e.def.r + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE * ik : 3);   // (brackets round what is drawn)
+          const inf = e.cls === 'inf', ik = inf ? visK : 1, r = inf ? Math.round(e.def.r * INF_SCALE * ik) + 2 : selR(e.def) + 2, [xx, yy] = unitSpot(e, inf ? 8 * INF_SCALE * ik : 3);   // (brackets round what is drawn)
           if (sel) brackets(v, xx - r, yy - r - (inf ? 3 : 0), xx + r, yy + r + (inf ? 2 : 0));
           drawHealth(v, e, xx, yy - r - (inf ? 7 : 5), Math.max(10, r * 2));
         }
@@ -2100,6 +2100,7 @@ function draw() {
     return [Math.min(...xs), Math.min(...ys) - CELL * 0.8 * VK - L, Math.max(...xs), Math.max(...ys) - L];
   }
   // A unit on the view plane, raised by its height and h more.
+  const selR = (d) => (d.wing ? d.size.len / 3 : d.r);   // the size brackets, health bar and taps go by (the carrier is far longer than its radius)
   const unitSpot = (e, h) => toView(...liftPt(e.x, e.y, (e.alt || 0) + (h || 0) + (e.cls === 'air' ? gLift(e.x, e.y) : standLift(e.x, e.y, e.def && e.def.naval))));   // (on a ramp: look.js)
   function pick(wx, wy, slop) {
     const [X, Y] = toView(...hillPt(wx, wy)), infK = UNITVIS.infK();   // (the tap's spot: s2w gives the point on the raised ground)
@@ -2114,7 +2115,7 @@ function draw() {
       } else {
         // (soldiers drawn larger, art.js UNITVIS: the tap finds them where they are seen; input only, nothing in the battle changes)
         const ik = e.cls === 'inf' ? infK : 1, [ex, ey] = unitSpot(e, e.cls === 'inf' ? 3 * ik : 0);
-        d = rank = Math.max(0, Math.hypot(X - ex, Y - ey) - e.def.r * ik);
+        d = rank = Math.max(0, Math.hypot(X - ex, Y - ey) - selR(e.def) * ik);
       }
       if (d <= slop && rank < bd) { bd = rank; best = e; }
     }
@@ -2282,7 +2283,7 @@ function draw() {
         const foe = job.kind === 'bld' && hostile(job.team, G.me);
         return act(foe ? 'attack' : 'move', () => {
           commandEngineer(engs, job);
-          const rest = ownUnits().filter((u) => !u.def.engineer && u.def.weapon);
+          const rest = ownUnits().filter((u) => !u.def.engineer && (u.def.weapon || u.def.wing));
           if (foe && rest.length) commandAttack(rest, job);
           marker(job.x, job.y, hostile(job.team, G.me) ? '#ffd23e' : '#3ed04a'); Sound.ack('inf');
         });
@@ -2322,7 +2323,7 @@ function draw() {
     if (!e && (G.wallN || TW) && wallId(TW, wc) && G.seen[wc]) {
       const wd = WALL_BY_ID[wallId(TW, wc)];
       if (hostile(wallTm(TW, wc), G.me) || wallTm(TW, wc) === WALL_NEUTRAL) {   // (the map's own wall belongs to nobody)
-        const able = mine.filter((u) => !u.def.harvester && (u.def.weapon || u.cls === 'air'));
+        const able = mine.filter((u) => !u.def.harvester && (u.def.weapon || u.def.wing || u.cls === 'air'));
         if (able.length && !sel) return act('attackGround', () => { commandAttackGround(able, w.x, w.y); confirmMark('attack', (cellX(wc) + 0.5) * CELL, (cellY(wc) + 0.5) * CELL); Sound.ack(able[0].cls === 'inf' ? 'attack' : able[0].cls); });
       } else if (G.wallTeam[wc] === G.me && !mine.length && !ord) {
         return act('arrow', () => {
@@ -2340,6 +2341,9 @@ function draw() {
       // Infantry or vehicles selected and your own Tunnel Network clicked (Rebels): into the network (world.js commandRoute).
       const via = e.kind === 'bld' && e.def.route ? mine.filter(routeUnit) : [];
       if (via.length) return act('move', () => { commandRoute(via, e); marker(e.x, e.y, '#3ed04a'); Sound.ack(via[0].cls === 'inf' ? 'inf' : 'veh'); });
+      // A carrier short of jets selected and your own Naval Yard tapped: over to it to restock (world.js serviceWing).
+      const short = e.kind === 'bld' && !sel ? mine.filter((u) => u.def.wing && u.def.producer === e.type && (u.spare < u.def.wing.stock - u.def.wing.n || u.deck < u.def.wing.n)) : [];
+      if (short.length) return act('move', () => { commandMove(short, e.x, e.y); marker(e.x, e.y, '#3ed04a'); Sound.ack('veh'); });
       // Damaged vehicles selected and your own Service Depot tapped: off for repairs.
       const fix = e.kind === 'bld' && e.def.depot ? mine.filter((u) => canService(u) && u.hp < u.maxHp) : [];
       if (fix.length) return act('move', () => { commandRepair(fix, e); marker(e.x, e.y, '#3ed04a'); Sound.ack('veh'); });
@@ -4062,7 +4066,7 @@ function draw() {
     const sel = G.selection.filter((e) => e.alive);
     const one = sel.length === 1 ? sel[0] : null;
     const own = sel.filter((e) => e.team === G.me);
-    const fighters = own.filter((e) => e.kind === 'unit' && !e.def.harvester && !e.def.lift && (e.def.weapon || e.cls === 'air'));
+    const fighters = own.filter((e) => e.kind === 'unit' && !e.def.harvester && !e.def.lift && (e.def.weapon || e.def.wing || e.cls === 'air'));
     const bld = one && one.kind === 'bld' && one.team === G.me ? one : null;
     const btns = [];
     if (!sel.length) return btns;
@@ -4104,7 +4108,7 @@ function draw() {
     ui.selbar.hidden = false;
     if (!selOn) { selOn = true; document.body.classList.add('sel-on'); selMore(); }
     const one = sel.length === 1 ? sel[0] : null;
-    ui.selName.textContent = one ? ((lastSeen(one) ? 'LAST SEEN · ' : '') + (one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
+    ui.selName.textContent = one ? ((lastSeen(one) ? 'LAST SEEN · ' : '') + (one.kind === 'bld' ? nameOf(one.type, one.faction) : one.def.name) + (one.def.wing ? ` · ${one.deck}/${one.def.wing.n} jets ready` + (one.spare === undefined ? '' : `, ${one.spare} spare`) : '') + (one.def.carry ? ` · ${(one.cargo || []).length}/${one.def.carry} aboard` : '') + (one.def.crew && alliedSides(one.team, G.me) ? ' · ' + crewLine(one) : '') + (one.rank ? ' · ' + VET.names[one.rank] : '') + (hostile(one.team, G.me) ? ' · enemy' : one.team !== G.me ? ' · ally' : '')) : `${sel.length} units`;
     const hp = one ? one.hp / one.maxHp : sel.reduce((s, e) => s + e.hp / e.maxHp, 0) / sel.length;
     ui.selHp.style.setProperty('--p', Math.max(0, hp));
     ui.selHp.dataset.state = hp > 0.5 ? 'ok' : hp > 0.25 ? 'warn' : 'low';
@@ -4228,7 +4232,7 @@ function draw() {
     cmdEl.addEventListener('mouseout', (e) => { if (e.target.closest('[data-tip]') && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('[data-tip]') === e.target.closest('[data-tip]'))) tip.hidden = true; });
     cmdEl.addEventListener('click', () => { tip.hidden = true; }, true);
   }
-  const stanceUnits = () => G.selection.filter((u) => u.alive && u.team === G.me && u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.demo));
+  const stanceUnits = () => G.selection.filter((u) => u.alive && u.team === G.me && u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.wing || u.def.demo));
   // A unit type picked out of the selection: only it (drop false) or all but it (drop true).
   function pickType(type, drop) {
     const sel = G.selection.filter((e) => e.alive), keep = sel.filter((e) => (e.type === type) !== !!drop);
@@ -4310,6 +4314,8 @@ function draw() {
     stats += `<span data-tip="Armour class: what its warheads are weighed against"><em>ARMOR</em><b>${esc2(u.def.armor || '-')}</b></span>`;
     const tags = [];
     for (const up of unitUpgrades(u)) tags.push(['up', up.name, `${up.name}: ${up.desc || 'researched'}`]);
+    if (u.def.wing) tags.push(['st', `${u.deck}/${u.def.wing.n} jets ready`, 'Carrier jets ready for launch']);
+    if (u.def.wing && u.spare !== undefined) tags.push([u.spare ? 'st' : 'bad', `${u.spare} spare`, 'Spare jets below deck, to replace losses. Restocked beside a Naval Yard']);
     if (u.def.carry) tags.push(['st', `${(u.cargo || []).length}/${u.def.carry} aboard`, 'Passengers aboard']);
     if (u.inHouse) tags.push(['st', 'Garrisoned', 'Firing from a building']);
     if (u.burnT > 0) tags.push(['bad', 'Burning', 'On fire: losing health']);
@@ -4394,6 +4400,7 @@ function draw() {
     let sub = '';
     if (one && one.kind === 'unit') sub = typeof gainsRank === 'function' && gainsRank(one) && HUD4 ? rankTitle(one, one.rank || 0) : one.rank ? VET.names[one.rank] || `Rank ${one.rank}` : (typeof gainsRank === 'function' && gainsRank(one) ? 'Recruit' : '');
     else if (!one) { const vets = sel.filter((e) => e.rank).length; sub = `${types.size} type${types.size > 1 ? 's' : ''}` + (vets ? ` · ${vets} veteran${vets > 1 ? 's' : ''}` : '') + (sel.some((e) => e.team !== G.me) ? ' · not yours' : ''); }
+    if (one && one.def.wing) sub = `${one.deck}/${one.def.wing.n} ready · ${one.spare === undefined ? '' : one.spare + ' spare · '}${sub}`;
     if (one && one.team !== G.me) sub = (sub ? sub + ' · ' : '') + (alliedSides(one.team, G.me) ? 'Ally' : 'Enemy');
     if (lastSeen(one)) sub = (sub ? sub + ' · ' : '') + 'LAST SEEN';   // (R2: a remembered picture: its health and owner as last seen)
     // production in a selected structure of yours: what it makes now and its progress
@@ -4631,7 +4638,7 @@ function draw() {
       if (cars.length) { commandDeploy(cars); Sound.ack('veh'); }
     } else if (act === 'hunt') {
       if (!enemyBaseKnown()) evaCalm('Enemy base not located', 4);   // pick a target, or scout first
-      else { commandHunt(own.filter((u) => u.kind === 'unit' && (u.def.weapon || u.cls === 'air'))); eva('Attacking enemy base'); Sound.ack('attack'); }
+      else { commandHunt(own.filter((u) => u.kind === 'unit' && (u.def.weapon || u.def.wing || u.cls === 'air'))); eva('Attacking enemy base'); Sound.ack('attack'); }
     }
     else if (act === 'exit') { commandExit(own.filter((u) => u.inHouse)); Sound.ack('inf'); }
     else if (act === 'unload') {
@@ -4642,7 +4649,7 @@ function draw() {
       Sound.ack(apcs.length ? 'veh' : 'air');
     }
     else if (act === 'dropat') { endFix(); aimDrop = own.filter((x) => x.kind === 'unit' && x.def.ferry && (x.cargo || []).length); evaCalm('Tap where to unload', 5); }
-    else if (act === 'span') { endFix(); aimSpan = own.filter((u) => u.kind === 'unit' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.cls === 'air')); evaCalm('Tap the ground to attack', 5); }
+    else if (act === 'span') { endFix(); aimSpan = own.filter((u) => u.kind === 'unit' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.wing || u.cls === 'air')); evaCalm('Tap the ground to attack', 5); }
     else if (act === 'guard') beginGuard(own.filter((u) => u.kind === 'unit' && !u.def.harvester));
     else if (act === 'stop') {
       // Stop: stay where you are, still mine (world.js commandStop). Touch screens have no Release button, so there the STOP
@@ -4655,7 +4662,7 @@ function draw() {
       if (n) { evaCalm(`${n} unit${n > 1 ? 's' : ''} released to Auto Dispatch` + (T.auto && autoDispatchAllowed(T) ? '' : ': it is off, so they wait at the base'), 4); Sound.play('click'); selSig = ''; }
     }
     else if (act === 'stance') {
-      const us = own.filter((u) => u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.demo));
+      const us = own.filter((u) => u.kind === 'unit' && u.cls !== 'air' && !u.def.harvester && !u.def.lift && (u.def.weapon || u.def.wing || u.def.demo));
       const ss = new Set(us.map(stanceOf)), cur = ss.size === 1 ? [...ss][0] : null;
       const next = cur ? STANCE_ORDER[(STANCE_ORDER.indexOf(cur) + 1) % STANCE_ORDER.length] : 'guard';
       if (us.length) { setStance(us, next); Sound.play('click'); }

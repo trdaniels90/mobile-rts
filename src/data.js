@@ -105,6 +105,7 @@ const WARHEADS = {
   SN:    { inf: 1.0, light: 0.1,  heavy: 0.03, bld: 0.03, air: 0 },    // the Sniper's rifle: one man at a time, next to nothing against armour
   TD:    { inf: 0.2, light: 0.9,  heavy: 1.0,  bld: 0.4, air: 0 },     // the Tank Destroyer's high-velocity gun: armour piercing, wasted on soldiers and walls
   TMG:   { inf: 1.0, light: 0.4,  heavy: 0.1,  bld: 0.15, air: 0 },   // the Tunnel Network's roof gun (2026-12-12): made for infantry, fair on light vehicles, nothing much on tanks
+  MSL:   { inf: 0.8, light: 0.48, heavy: 0.3,  bld: 0.5, air: 0 },     // Missile Battleship (SubMissile)
   TORP:  { inf: 0,   light: 1.0,  heavy: 1.0,  bld: 1.0, air: 0 },     // the Submarine's torpedoes: only ships and structures standing in the water (w.naval)
   DC:    { inf: 0,   light: 1.0,  heavy: 1.0,  bld: 0,   air: 0 },     // depth charges: only submarines (w.subOnly)
 };
@@ -424,12 +425,27 @@ const UNIT_DEFS = {
     weapon: { dmg: 30, rof: 2, range: 288, wh: 'HE', proj: 'rocket', air: true, burst: 2, gap: 0.25, sound: 'redeye' },   // 288 (12 cells; 216 until the owner's notes of 2026-11-30, both modes)
     weapon2: { dmg: 80, rof: 3, range: 120, wh: 'DC', proj: 'depth', subOnly: true },
   },
+  cvship: {
+    name: 'Aircraft Carrier', cls: 'veh', naval: true, cat: 'naval', producer: 'navyard', req: ['tech'], factions: ['allies'], draw: 'ship',
+    cost: 2600, hp: 800, armor: 'heavy', speed: 35, turn: 0.9, sight: 7, r: 18, size: { len: 84, wid: 28, tz: 10 },   // (r stays 18: it sails where it did at 60 long)
+    // n on the deck at once, stock in all (those n and the spares). Out of spares it restocks beside a Naval Yard, one jet each `restock` s.
+    wing: { type: 'cvjet', n: 3, stock: 8, range: 480, replace: 12, rearm: 12, restock: 8 },
+  },
+  cvjet: {
+    name: 'Carrier Jet', cls: 'air', fly: 'jet', scripted: true, factions: [], cost: 0, hp: 75, armor: 'air', speed: 160, turn: 2.4, sight: 2, r: 7,
+    weapon: { dmg: 80, ammo: 3, rof: 0.45, range: 120, wh: 'HE', proj: 'missile' },
+  },
   // Submarine (Soviets): runs submerged, unseen and only hit by depth charges, until it fires (it surfaces for SUB_REVEAL s) or an
   // enemy ship with `detect` comes near. Torpedoes hit only ships and structures in the water.
   sub: {
     name: 'Submarine', cls: 'veh', naval: true, cat: 'naval', producer: 'subpen', factions: ['soviets'], draw: 'ship', sub: true, fixed: true,
     cost: 950, hp: 250, armor: 'light', speed: 46, turn: 1.8, sight: 6, r: 11, size: { len: 32, wid: 8, tz: 2 },
     weapon: { dmg: 175, rof: 3.2, range: 216, wh: 'TORP', proj: 'torpedo', naval: true },
+  },
+  mbship: {
+    name: 'Missile Battleship', cls: 'veh', naval: true, cat: 'naval', producer: 'subpen', req: ['tech'], factions: ['soviets'], draw: 'ship', fixed: true,
+    cost: 2400, hp: 800, armor: 'heavy', speed: 26, turn: 1.1, sight: 7, r: 16, size: { len: 50, wid: 16, tz: 9 },
+    weapon: { dmg: 250, burst: 4, gap: 0.4, rof: 12, range: 384, minRange: 72, wh: 'MSL', proj: 'v2', splash: 26, spread: 28 },
   },
   // Closer to the original Red Alert: the Allied helicopter's Hellfires are anti-armour (6 a sortie,
   // 4 cells), the Hind's chain gun shreds infantry (12 bursts a sortie, 5 cells).

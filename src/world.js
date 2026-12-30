@@ -1976,6 +1976,7 @@ function shipReach(u, t, w) {
   return N.nearBody[c] === b && N.near[c] <= reach;
 }
 function shipCanHit(u, t) {
+  if (u.def.wing) return wingTarget(u, t) && distTo(u, t) <= u.def.wing.range;
   if (!u.def.naval) return true;
   const w = canHit(u.def.weapon, t) ? u.def.weapon : canHit(u.def.weapon2, t) ? u.def.weapon2 : null;
   return !!w && shipReach(u, t, w);
@@ -2056,6 +2057,7 @@ function shipHunt(u) {
 function shipHuntStep(u) {
   const t = shipHunt(u);
   if (t) {
+    if (u.wing) { u.target = t; return; }
     const w = canHit(u.def.weapon, t) ? u.def.weapon : u.def.weapon2;
     if (w && distTo(u, t) <= wRange(u, w) && clearShot(u, t, w)) { u.target = t; return; }
     if (u.huntTarget !== t || (!u.dest && !u.needPath)) { u.huntTarget = t; goTo(u, t.x, t.y); }
@@ -2454,6 +2456,7 @@ function homeFree(u, x, y) {
 }
 function holdsSpot(u) { return !teamOf(u).isAI && stanceOf(u) === 'hold'; }
 function followPath(u, dt) {
+  if (u.dock && stepDock(u, dt)) return false;   // (a carrier coming alongside its yard, or casting off)
   if (!u.dest) return true;
   if (u.needPath || !u.path) return false;
   if (u.pathIdx >= u.path.length) { u.dest = null; return true; }
@@ -2527,6 +2530,11 @@ function addUnit(type, team, x, y) {
   u.tface = u.face; u.born = G.t;
   if (SIMOPT.unitShape) for (let i = 0; i < UNIT_LATE.length; i++) u[UNIT_LATE[i]] = undefined;   // (one object layout for every unit: see SIMOPT)
   if (!d.harvester && !d.scripted && type !== 'pilot' && type !== 'technician') team.stats.units++;
+  if (d.wing) {
+    u.wing = Array.from({ length: d.wing.n }, () => ({ id: 0, rearm: 0, replace: 0 }));
+    u.spare = d.wing.stock - d.wing.n; u.stockT = 0;
+    u.deck = d.wing.n; u.apron = (1 << d.wing.n) - 1; u.sortie = 0; u.cd = 0;   // (apron: which jets stand on the deck, one bit each)
+  }
   if (d.harvester) { u.load = 0; u.hs = 'seek'; u.hcell = -1; u.htimer = 0; }
   if (d.cls === 'air') { u.ammo = d.weapon ? d.weapon.ammo : 0; u.aam = d.weapon2 ? d.weapon2.ammo : 0; u.guns = d.gun ? d.gun.runs : 0; u.flares = flareMax(u, team); u.alt = 0; u.as = 'takeoff'; u.rt = 0; u.passT = 0; u.speedCur = 0; }
   if (d.rack) u.rack = 1;   // (the test rocket rack: drawn on the turret, also on an online copy)
@@ -2670,7 +2678,7 @@ function liveSight(side) {
   if (s) return s;
   s = liveSightOf.m[ally] = new Uint8Array(NCELLS);
   for (const e of G.entities) {
-    if (!e.alive || !e.def || e.def.scripted || e.inHouse || !alliedSides(e.team, side)) continue;
+    if (!e.alive || !e.def || (e.def.scripted && !e.carrier) || e.inHouse || !alliedSides(e.team, side)) continue;
     let rad = sightOf(e);
     if (!rad) continue;
     const sh = G.hgt ? standH(e) : null;
@@ -2708,7 +2716,7 @@ function clearShot(a, t, w) {
   }
   return true;
 }
-function canTarget(u, t) { return canHit(u.def.weapon, t) || canHit(u.def.weapon2, t); }
+function canTarget(u, t) { return u.def.wing ? wingTarget(u, t) : canHit(u.def.weapon, t) || canHit(u.def.weapon2, t); }
 
 // Who is where, in buckets of GRID_CELLS cells, rebuilt at the start of every step (update): target
 // searches look only at the buckets within reach instead of at every entity on the map. Not saved or
@@ -2916,7 +2924,9 @@ function lowSeen(team, viewer) {
 const lowSeenAt = {};
 // (R4) Did the killer's side see this death? Its spot in the side's live sight (a structure: any of its cells), not camouflaged.
 function killSeen(team, e) {
-  if (!FOG_SIGHTED || !G.mem || G.remote || !e) return true;
+  return !FOG_SIGHTED || !G.mem || G.remote || !e || inLiveSight(team, e);
+}
+function inLiveSight(team, e) {
   if (camoHidden(e, team)) return false;
   return e.kind === 'bld' || e.kind === 'house' ? bldLive(liveSight(team), e) : !!liveSight(team)[cellOfPos(Math.max(0, Math.min(WORLD - 1, e.x)), Math.max(0, Math.min(WORLD - 1, e.y)))];
 }
@@ -3445,7 +3455,7 @@ function expansionsOf(team, from) {
 function scramble(team) {
   if (team.isAI && !diffOf(team).ai.adapt) return;
   const mine = buildingsOf(team.id);
-  const intruders = enemyUnitsOf(team.id).filter((u) => u.cls === 'air' && !u.def.scripted && isAirborne(u) && mine.some((b) => distTo(u, b) < CELL * 20));
+  const intruders = enemyUnitsOf(team.id).filter((u) => u.cls === 'air' && (!u.def.scripted || (u.carrier && !(u.leg && u.leg.k !== 'land'))) && isAirborne(u) && mine.some((b) => distTo(u, b) < CELL * 20));   // (a carrier's jets too, once off its deck)
   for (const u of unitsOf(team.id)) {
     if (u.def.fly !== 'jet' || !(u.aam > 0) || u.repairHold || u.retreat || u.manual) continue;
     const waiting = u.as === 'landed' && u.order.type === 'guard' && !u.order.hold;
@@ -3693,6 +3703,7 @@ function setGuard(u, x, y) {
 // see further), ground units a little past theirs, and long-range guns (Artillery, V2) as far as
 // they can shoot. The placement ring shows the same distance.
 function guardReach(u) {
+  if (u.def.wing) return u.def.wing.range;
   const sight = u.def.sight * CELL, w = u.def.weapon;
   if (u.cls === 'air') return sight * (u.def.fly === 'jet' ? 1.6 : 1);
   return w && wRange(u, w) > sight ? wRange(u, w) : sight * 1.6;
@@ -3753,6 +3764,13 @@ function muzzle(src, t) {
     return { x: src.x + Math.cos(src.face) * r, y: src.y + Math.sin(src.face) * r - h, h };
   }
   const s = src.def.size;
+  if (src.type === 'mbship') {
+    // Match the two pairs of tube mouths in missileBattleshipModel, bow pair first.
+    const n = src.burst ? src.def.weapon.burst - src.burst.left : 0;
+    const f = n < 2 ? 20 : 11, side = (n % 2 ? 1 : -1) * (n < 2 ? 3 : 5), h = (n < 2 ? 13 : 16) * VK;
+    const c = Math.cos(src.face), s = Math.sin(src.face);
+    return { x: src.x + c * f - s * side, y: src.y + s * f + c * side - h, h };
+  }
   if (src.def.sub) return { x: src.x + Math.cos(src.face) * 14, y: src.y + Math.sin(src.face) * 14, h: 0 };   // torpedoes leave the bow at the waterline
   if (s && s.fwd) { const z = (turretZ(src.def) + 1.5) * VK, len = s.tur + s.barrel; return { x: src.x + Math.cos(src.face) * s.fwd + Math.cos(src.tface) * len, y: src.y + Math.sin(src.face) * s.fwd + Math.sin(src.tface) * len - z, h: z }; }   // a ship's gun on the foredeck
   if (s && s.tesla) return { x: src.x, y: src.y - (turretZ(src.def) + TESLA_TOP) * VK, h: (turretZ(src.def) + TESLA_TOP) * VK };   // the Tesla Tank: from the ball on its coil
@@ -3814,6 +3832,11 @@ function tickBurst(u, dt) {
   if (!b) return;
   if (!b.target.alive || distTo(u, b.target) > wRange(u, b.w) + 12) { u.burst = null; return; }
   if ((b.t -= dt) > 0) return;
+  if (u.type === 'mbship') {   // The spotter must still see the target when each missile leaves its tube.
+    const t = b.target, d = distTo(u, t), aim = Math.atan2(t.y - u.y, t.x - u.x);
+    if (u.target !== t || u.dest || Math.abs(angDiff(aim, u.face)) >= 0.08 ||
+        d < b.w.minRange || d > b.w.range || !canHit(b.w, t) || !inLiveSight(u.team, t)) { u.burst = null; return; }
+  }
   fireWeapon(u, b.w, b.target);
   b.t = b.w.gap;
   if (--b.left <= 0) u.burst = null;
@@ -3904,17 +3927,19 @@ function fireWeapon(src, w, t, follow) {
     // off: they hit what is standing still and can miss what is moving.
     const sp = w.spread, tx = t.x + (Math.random() - 0.5) * sp, tgy = t.y + (Math.random() - 0.5) * sp * 0.7;
     const d = Math.hypot(tx - src.x, tgy - src.y), scud = w.proj === 'scud', v2 = w.proj === 'v2' || scud;   // (the Sandstorm's missile: slower and higher)
-    G.projectiles.push({ kind: 'lob', style: w.proj, x: m.x, y: m.y, sx: m.x, sy: src.y, tx, ty: tgy, t: 0, dur: Math.max(0.6, d / (scud ? 120 : v2 ? 150 : 230)),
-      h: 30 + d * (scud ? 0.7 : v2 ? 0.5 : 0.32), z: src.y - m.y, w, from: src, team: src.team, smokeT: 0 });
+    const ship = src.type === 'mbship', sy = ship ? m.y + m.h : src.y;
+    G.projectiles.push({ kind: 'lob', style: w.proj, x: m.x, y: m.y, sx: m.x, sy, tx, ty: tgy, t: 0, dur: Math.max(0.6, d / (scud ? 120 : v2 ? 150 : 230)),
+      h: 30 + d * (scud ? 0.7 : v2 ? 0.5 : 0.32), z: sy - m.y, w, from: src, team: src.team, smokeT: 0 });
     if (!v2) G.effects.push({ type: 'smoke', x: m.x, y: m.y + m.h, lift: m.h, r: 4, t: 0, life: 0.8, alpha: 0.5, color: '#c9c7c0', vy: -8 });   // muzzle smoke
     else {
-      // Launch: flame and a great cloud of exhaust billowing out behind and around the truck.
+      // Launch exhaust at the tube on deck or behind the truck.
       const bx = Math.cos(src.face), by = Math.sin(src.face);
-      G.effects.push({ type: 'expl', x: src.x - bx * 10, y: src.y - by * 10, lift: 6, size: scud ? 10 : 7, t: 0, life: scud ? 0.5 : 0.35, seed: (Math.random() * 1e6) | 0 });
+      const ex = ship ? m.x : src.x - bx * 10, ey = ship ? sy : src.y - by * 10;
+      G.effects.push({ type: 'expl', x: ex, y: ey, lift: ship ? m.h : 6, size: scud ? 10 : 7, t: 0, life: scud ? 0.5 : 0.35, seed: (Math.random() * 1e6) | 0 });
       if (scud) hooks.shake(src.x, src.y, 1.2);
       for (let i = 0; i < (scud ? 24 : 14); i++) {
         const a = Math.atan2(-by, -bx) + (Math.random() - 0.5) * 2.2, sp = 14 + Math.random() * 30;
-        G.effects.push({ type: 'smoke', x: src.x - bx * 10 + (Math.random() - 0.5) * 6, y: src.y - by * 10 + (Math.random() - 0.5) * 4, r: 4 + Math.random() * 3, t: -i * 0.04,
+        G.effects.push({ type: 'smoke', x: ex + (Math.random() - 0.5) * 6, y: ey + (Math.random() - 0.5) * 4, lift: ship ? m.h : 0, r: 4 + Math.random() * 3, t: -i * 0.04,
           life: 2 + Math.random() * 1.2, alpha: 0.6, color: '#c9c7c0', vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - 3, drag: 1.4 });
       }
     }
@@ -4289,8 +4314,11 @@ function lobBlast(p) {
   hooks.sfx(v2 ? 'explodeVeh' : 'hitMed', x, y);
   G.effects.push({ type: 'expl', x, y: y - 4, size: scud ? 24 : v2 ? 18 : 11, t: 0, life: scud ? 1.1 : v2 ? 0.9 : 0.6, seed: (Math.random() * 1e6) | 0, debris: true });
   if (v2) hooks.shake(x, y, scud ? 3.2 : 2.5);
-  scorch(G.tctx, x, y, scud ? 18 : v2 ? 13 : 8, (Math.random() * 1e6) | 0);
-  craterAt(x, y, scud ? 11 : v2 ? 9 : 5);
+  if (w.wh === 'MSL' && wetAt(x, y)) waterSplash(x, y, true);
+  else {
+    scorch(G.tctx, x, y, scud ? 18 : v2 ? 13 : 8, (Math.random() * 1e6) | 0);
+    craterAt(x, y, scud ? 11 : v2 ? 9 : 5);
+  }
   if (scud) for (let i = 0; i < 14; i++) {   // the Sandstorm's fuel: a ring of fires and a wall of dust rolling out
     const a = Math.random() * Math.PI * 2, r = Math.random() * w.splash * 0.75;
     G.effects.push({ type: 'fire', x: x + Math.cos(a) * r, y: y + Math.sin(a) * r * 0.7, t: -i * 0.05, life: 1.6 + Math.random() * 1.8 });
@@ -4519,8 +4547,8 @@ function impact(kind, x, y, inAir, h) {
 // `from`: where the hit came from (a blast centre or the shooter), for how a soldier falls.
 // Veterancy (VET in data.js). Only armed units that cost something earn ranks; structures never do.
 // A weapon's reach for this unit: longer with each rank (VET.range). Buildings have no rank.
-function wRange(u, w) { return w.range * VET.range[u.rank || 0]; }
-function gainsRank(u) { return u.kind === 'unit' && u.def.cost > 0 && !u.def.scripted && !u.def.harvester && !!(u.def.weapon || u.def.weapon2 || u.def.gun); }
+function wRange(u, w) { return u.type === 'mbship' ? w.range : w.range * VET.range[u.rank || 0]; }   // NAV_NEAR ends at 16 cells
+function gainsRank(u) { return u.kind === 'unit' && u.def.cost > 0 && !u.def.scripted && !u.def.harvester && !!(u.def.weapon || u.def.weapon2 || u.def.gun || u.def.wing); }
 function promote(u, quiet) {   // (quiet, R4: earned by a kill its side did not see: the rank, without the ring and the line)
   if (G.remote || !u.alive || !gainsRank(u)) return;
   let r = u.rank || 0;
@@ -4628,7 +4656,7 @@ function damage(t, amount, wh, attacker, from, splashed) {
   if (t.def && t.def.harvester && attacker && hostile(attacker.team, t.team)) truckRetreat(t, attacker);
   // A structure shot at from outside the base zone: answer the fire wherever it comes from.
   else if (t.kind === 'bld' && attacker && attacker.kind === 'unit' && !isAirborne(attacker)) team.baseHit = { x: attacker.x, y: attacker.y, until: G.t + 8 };
-  if (attacker && attacker.cls === 'air' && !attacker.def.scripted && G.teams[t.team]) { const tm = G.teams[t.team]; tm.airHit = { x: t.x, y: t.y, t: G.t }; tm.sawAir = true; }   // where enemy aircraft strike
+  if (attacker && attacker.cls === 'air' && (!attacker.def.scripted || attacker.carrier) && G.teams[t.team]) { const tm = G.teams[t.team]; tm.airHit = { x: t.x, y: t.y, t: G.t }; tm.sawAir = true; }   // where enemy aircraft strike
   // Shot at while guarding or on the attack: turn on the shooter, wherever it is, unless
   // already trading fire with an enemy unit in range.
   if (attacker && attacker.alive && hostile(attacker.team, t.team) && t.kind === 'unit' && t.alive && t.cls !== 'air' && !t.def.harvester &&
@@ -4727,11 +4755,16 @@ function bountyText(side, x, y, n) {
 }
 const KILL_BOUNTY = 0.1;   // share of a destroyed unit's or building's cost paid to the side that destroyed it
 function kill(e, attacker, wh, from) {
+  if (attacker && attacker.carrier) attacker = G.byId.get(attacker.carrier) || attacker;
   if (e.inHouse) leaveHouse(e);   // (falls in the doorway)
   // (R2: every side's live sight taken while the one dying still sees, so its marks count as seen by its own side and by those
   // watching: aftermath.js a.sa, netcore ev._sa; the cache holds it for this 0.25 s window)
   if (G.mem && !G.remote && G.teams) for (const t of G.teams) if (t) liveSight(t.id);
   e.alive = false;
+  if (e.wing) for (const slot of e.wing) {
+    const jet = G.byId.get(slot.id);
+    if (jet && jet.alive) kill(jet);
+  }
   if (e.kind === 'bld' && e.type === 'refinery') ptRefinery(e, attacker);   // (the playtest record, rank.js)
   if (e.flight && e.flight.strike) casLost(e);   // (a Close Air Support plane shot down)
   if (e.flight && e.flight.key === 'supply') supplyLost(e);   // (a Supply plane shot down before its drop: income.js)
@@ -5322,6 +5355,288 @@ function recoverPilot(u) {
 // ---------------------------------------------------------------------------
 // Unit behaviour
 // ---------------------------------------------------------------------------
+// Only airborne planes are entities. A slot holds its plane ID, a rearm timer or a
+// replacement timer. Deck crews rearm in parallel but replace only one loss at a time,
+// from the spares below deck (u.spare). With none left a lost jet's slot stays empty.
+function serviceWing(u, dt) {
+  let replacing = null;
+  u.deck = 0;
+  for (const slot of u.wing) {
+    if (slot.id) {
+      const jet = G.byId.get(slot.id);
+      if (jet && jet.alive) continue;
+      slot.id = 0;
+      slot.replace = u.def.wing.replace;
+      if (!wingLeft(u)) notify(teamOf(u), 'cvempty', 'Carrier out of jets: return to a Naval Yard', 5, u);
+      else if (!u.spare) notify(teamOf(u), 'cvspare', 'Carrier has no spare jets left', 20, u);
+    }
+    // An earlier loss keeps its place even if a lower-numbered slot is lost.
+    if (slot.replace > 0 && (!replacing || slot.replace < replacing.replace)) replacing = slot;
+    slot.rearm = Math.max(0, slot.rearm - dt);
+    if (!slot.replace && !slot.rearm) u.deck++;
+  }
+  const aboard = (slot) => { slot.replace = 0; u.deck++; u.apron |= 1 << u.wing.indexOf(slot); };
+  if (replacing && u.spare > 0) {
+    replacing.replace = Math.max(0, replacing.replace - dt);
+    if (!replacing.replace) { u.spare--; aboard(replacing); replacing = null; }
+  }
+  // Alongside a Naval Yard with no strike under way: a new jet each `restock` s, onto the deck if a slot has no spare to fill it.
+  // Near one it pulls up by itself. With no side free (or told to hold its place) it takes them on from where it lies.
+  const yard = wingLeft(u) < u.def.wing.stock && !u.target && !u.wing.some((s) => s.id) && restockYard(u);
+  if (!yard || (u.dock ? u.dock.st !== 'moored' : u.dest || u.needPath || (!u.stockT && u.order.type === 'guard' && !u.order.hold && u.cstance !== 'hold' && !stoppedSpot(u) && dockShip(u, yard)))) { u.stockT = 0; return; }
+  u.stockT += dt;
+  if (u.stockT < u.def.wing.restock) return;
+  u.stockT = 0;
+  if (replacing && !u.spare) aboard(replacing); else u.spare++;
+  if (wingLeft(u) >= u.def.wing.stock) notify(teamOf(u), 'cvfull', 'Carrier restocked', 5, u);
+}
+// A carrier's jets in all: on the deck, in the air and below.
+const wingLeft = (u) => u.spare + u.wing.filter((s) => !s.replace).length;
+const RESTOCK_R = 5;   // cells from the Naval Yard's edge
+const isYardOf = (u, b) => !!b && b.alive && b.kind === 'bld' && b.type === u.def.producer && b.buildT >= 1 && !(b.sellT > 0) && alliedSides(b.team, u.team);
+const restockYard = (u) => ENT('bld').find((b) => isYardOf(u, b) && distTo(u, b) <= RESTOCK_R * CELL);
+
+// Mooring: a carrier lies along a side of the yard, its hull parallel to it. It sails to a point off that side, then comes in
+// sideways while it turns; on its next order it slides clear before it sails. u.dock = { id, k, st, ... }: the yard, the side
+// (BERTH_N) and the stage, go (sailing there), in (coming alongside), moored, out (casting off).
+const BERTH_N = [[0, -1], [1, 0], [0, 1], [-1, 0]], BERTH_GAP = 4, BERTH_SPEED = 16, BERTH_TURN = 0.7, BERTH_TIME = 25;
+// How far out from the yard's middle the ship's middle lies on side k with its hull at angle a to that side (its end clear of the yard).
+const berthOut = (u, b, k, a) => (k % 2 ? b.w : b.h) * CELL / 2 + BERTH_GAP + Math.abs(Math.cos(a)) * u.def.size.wid / 2 + Math.abs(Math.sin(a)) * u.def.size.len / 2;
+// Side k of yard b for ship u, or null where there is no water for it or another ship lies there.
+function berthAt(u, b, k) {
+  const [nx, ny] = BERTH_N[k], half = Math.floor((k % 2 ? b.h : b.w) / 2), mx = b.cx + Math.floor(b.w / 2), my = b.cy + Math.floor(b.h / 2);
+  const deep = Math.floor((k % 2 ? b.w : b.h) / 2), long = Math.ceil(u.def.size.len / 2 / CELL - 0.5);
+  let exit = false;
+  for (let row = 1; row <= 2; row++) for (let i = row === 1 ? -long : -half; i <= (row === 1 ? long : half); i++) {
+    const x = mx + nx * (deep + row) - ny * i, y = my + ny * (deep + row) + nx * i;
+    if (!inMap(x, y) || !navFree(idx(x, y))) return null;
+    if (idx(x, y) === b.exitCell) exit = true;
+  }
+  const mid = idx(mx + nx * (deep + 1), my + ny * (deep + 1));
+  if (navCells().body[mid] !== shipBody(u) || !navOpens(mid, b)) return null;
+  const at = berthOut(u, b, k, 0), off = berthOut(u, b, k, Math.PI / 2);
+  const p = { id: b.id, k, x: b.x + nx * at, y: b.y + ny * at, ax: b.x + nx * off, ay: b.y + ny * off, exit };
+  const len = u.def.size.len / 2, line = (x, y, dx, dy, L) => [-1, -0.5, 0, 0.5, 1].map((t) => [x + dx * L * t, y + dy * L * t]), spine = (d) => Math.max(0, d.size.len - d.size.wid) / 2, mine = line(p.x, p.y, -ny, nx, spine(u.def));   // (hulls as capsules, as in shipSeparate)
+  for (const o of ENT('unit')) {
+    if (o === u || !o.alive || !o.def.naval || !o.def.size) continue;
+    if (o.dock && o.dock.id === b.id && o.dock.k === k) return null;
+    if (o.dest || o.needPath || (o.dock && !atBerth(o)) || Math.hypot(o.x - p.x, o.y - p.y) > len + o.def.size.len) continue;   // (only one lying there, not one on its way past)
+    const gap = (u.def.size.wid + o.def.size.wid) / 2 + 2;
+    if (line(o.x, o.y, Math.cos(o.face), Math.sin(o.face), spine(o.def)).some((q) => mine.some((m) => Math.hypot(m[0] - q[0], m[1] - q[1]) < gap))) return null;
+  }
+  return p;
+}
+const atBerth = (u) => !!u.dock && (u.dock.st === 'in' || u.dock.st === 'moored');
+// The way round yard b (and whatever lies along it) to berth p: the corners to sail by, none when the straight line is clear.
+const BERTH_CLEAR = CELL * 4.75;
+function roundYard(u, b, p) {
+  const R = BERTH_CLEAR, box = R - CELL * 1.5, end = { x: p.ax, y: p.ay };
+  const clear = (a, c) => { for (let i = 1; i < 16; i++) { const x = a.x + (c.x - a.x) * i / 16 - b.x, y = a.y + (c.y - a.y) * i / 16 - b.y; if (Math.abs(x) < box && Math.abs(y) < box && !(c === end && Math.hypot(x - end.x + b.x, y - end.y + b.y) < CELL * 1.7)) return false; } return true; };
+  const wet = (q) => q.x > 0 && q.y > 0 && q.x < WORLD && q.y < WORLD && navFree(cellOfPos(q.x, q.y)) && navBodyOf(q.x, q.y) === shipBody(u);
+  if (clear(u, end)) return [];
+  const Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => ({ x: b.x + x * R, y: b.y + y * R })).filter(wet);
+  let best = [], bd = Infinity;
+  const walk = (at, way, d) => {
+    if (way.length && clear(at, end)) { const t = d + Math.hypot(end.x - at.x, end.y - at.y); if (t < bd) { bd = t; best = way; } return; }
+    if (way.length < 3) for (const q of Q) if (!way.includes(q) && (!way.length || clear(at, q))) walk(q, [...way, q], d + Math.hypot(q.x - at.x, q.y - at.y));
+  };
+  walk(u, [], 0);
+  return best;
+}
+// Send ship u alongside yard b: its nearest free side, the one new ships come out of only when it is much nearer. False: none free.
+function dockShip(u, b) {
+  let best = null, bd = Infinity;
+  for (let k = 0; k < 4; k++) {
+    const p = berthAt(u, b, k);
+    if (!p) continue;
+    const d = Math.hypot(p.ax - u.x, p.ay - u.y) + (p.exit ? CELL * 6 : 0);
+    if (d < bd) { bd = d; best = p; }
+  }
+  if (!best) return false;
+  const way = roundYard(u, b, best);
+  u.dock = { ...best, st: 'go', t: 0, way };
+  u.order = { type: 'move', x: best.ax, y: best.ay, dock: true };
+  u.target = null;
+  goTo(u, (way[0] || { x: best.ax }).x, (way[0] || { y: best.ay }).y, true);
+  return true;
+}
+// One step of the above, from followPath. True while it has the helm.
+function stepDock(u, dt) {
+  const d = u.dock, b = G.byId.get(d.id), [nx, ny] = BERTH_N[d.k], told = !!u.order.dock;
+  const letGo = () => { u.dock = null; return false; };
+  const slide = (gx, gy, v) => { const x = gx - u.x, y = gy - u.y, l = Math.hypot(x, y); return l < 0.05 || tryMove(u, x / l * Math.min(l, v * dt), y / l * Math.min(l, v * dt)); };
+  d.t += dt;
+  if (d.st !== 'out' && !isYardOf(u, b)) return letGo();
+  if (d.st === 'go') {
+    if (!told) return letGo();
+    const off = Math.hypot(d.ax - u.x, d.ay - u.y);
+    if (d.t > 0.5 && off < CELL * 6) {   // (taken by another meanwhile: a different side)
+      d.t = 0;
+      if (!berthAt(u, b, d.k)) return dockShip(u, b) ? false : letGo();
+    }
+    if (d.way.length) {
+      if (u.needPath || (u.dest && Math.hypot(d.way[0].x - u.x, d.way[0].y - u.y) > CELL)) return false;
+      d.way.shift();
+      const g = d.way[0] || { x: d.ax, y: d.ay };
+      goTo(u, g.x, g.y, true);
+      return false;
+    }
+    if (u.needPath || (u.dest && off > CELL * 0.6)) return false;
+    if (off > CELL * 3) return letGo();
+    u.dest = u.path = null; d.st = 'in'; d.t = 0;
+  }
+  if (d.st === 'in') {
+    if (!told) d.st = 'out';
+    else {
+      const along = Math.atan2(nx, -ny), f = Math.cos(u.face - along) < 0 ? along + Math.PI : along;
+      u.face = turnToward(u.face, f, BERTH_TURN * dt);
+      const a = angDiff(f, u.face), out = berthOut(u, b, d.k, a);
+      slide(b.x + nx * out, b.y + ny * out, BERTH_SPEED);
+      if (Math.hypot(d.x - u.x, d.y - u.y) < 1 && Math.abs(a) < 0.02) { u.face = f; d.st = 'moored'; setGuard(u, d.x, d.y); return true; }
+      if (d.t > BERTH_TIME) { setGuard(u); u.order.hold = true; return letGo(); }   // (shoved aside: it stays where it is)
+      return true;
+    }
+  }
+  if (d.st === 'moored') {
+    if (!u.dest && !u.needPath) {
+      const off = Math.hypot(d.x - u.x, d.y - u.y);
+      if (off > CELL) return letGo();
+      if (off > 1) slide(d.x, d.y, BERTH_SPEED / 2);
+      return true;
+    }
+    d.st = 'out';
+  }
+  if (!u.dest && !u.needPath) return letGo();   // (stopped)
+  if (u.needPath) return true;
+  if (!b || (u.x - b.x) * nx + (u.y - b.y) * ny > berthOut(u, b, d.k, Math.PI / 2) - 6 || !slide(u.x + nx * CELL, u.y + ny * CELL, BERTH_SPEED * 1.4)) { goTo(u, u.dest.x, u.dest.y, true); return letGo(); }
+  return true;
+}
+
+function wingTarget(u, t) {
+  return t && t.alive && t.cls !== 'air' && !t.inHouse && !camoHidden(t, u.team) &&
+    !fogUnitHidden(u.team, t) && canHit(UNIT_DEFS[u.def.wing.type].weapon, t);
+}
+
+function launchWing(u, t, dt) {
+  const w = u.def.wing;
+  if (!wingLeft(u)) { u.target = null; if (u.order.type !== 'guard') setGuard(u); return; }   // (nothing to send: it does not sail at the enemy)
+  if (u.order.type === 'attack') { fogResolve(u); t = u.order.target; }
+  if (!wingTarget(u, t)) {
+    if (u.order.type === 'attack') {
+      if (fogUnitHidden(u.team, t)) fogLoseUnit(u);
+      else setGuard(u);
+    }
+    u.target = null;
+    return;
+  }
+  if (u.order.type === 'attack' && t.kind === 'unit') u.order.seen = { x: t.x, y: t.y };
+  if (distTo(u, t) > w.range) {
+    if (u.order.type !== 'attack' && (u.cstance === 'hold' || u.order.type !== 'hunt')) { u.target = null; return; }
+    if (!u.needPath && (!u.dest || Math.hypot(u.dest.x - t.x, u.dest.y - t.y) > CELL * 2)) goTo(u, t.x, t.y);
+    followPath(u, dt);
+    return;
+  }
+  u.dest = u.path = null;
+  u.needPath = false;
+  if (!u.deck || u.cd > 0) return;
+  const k = u.wing.findIndex((s) => !s.id && !s.rearm && !s.replace), slot = u.wing[k];
+  const j = addUnit(w.type, teamOf(u), u.x, u.y);
+  slot.id = j.id;
+  u.deck--;
+  u.apron &= ~(1 << k);
+  u.cd = 0.6;
+  j.carrier = u.id;
+  j.sortie = u.sortie;
+  j.target = t;
+  j.cd = 0;
+  // The bow and waist jets stand on their catapults. The third taxis from the stern to the waist one.
+  const cat = CV_DECK.cats[k];
+  if (cat.from) deckRun(j, 'out', CV_DECK.spots[k], cat.from, 0.55);
+  else deckRun(j, 'cat', CV_DECK.spots[k], cat.end);
+  deckStep(j, u, 0);
+}
+
+// The flight deck in the hull's own frame, from models.js carrierModel: [ahead, to starboard, heading off the bow].
+const CV_LANE = -0.2;
+const CV_DECK = {
+  spots: [[17, 4, 0], [-3, -5.4, CV_LANE], [-27, 8, -0.7]],
+  cats: [{ end: [43, 4, 0] }, { end: [20, -10, CV_LANE] }, { from: [-3, -5.4, CV_LANE], end: [20, -10, CV_LANE] }],
+  touch: [-31, 0.2, CV_LANE], stop: [-13, -3.4, CV_LANE],   // (short of the island)
+};
+// One leg along the deck (plain data, so it saves). Each is measured from the ship, which may be sailing or turning:
+// out and taxi (rolling to the catapult, and back to its spot), cat (the catapult shot), land (the approach to touchdown), roll (slowing on the wires).
+function deckRun(j, k, a, b, T) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  j.leg = { k, a, b, t: 0, T: T || (k === 'cat' ? 2 * L / 115 : L / 40), z: j.alt };
+}
+function deckStep(j, ship, dt) {
+  const g = j.leg, { a, b } = g, p = Math.min(1, (g.t += dt) / g.T), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const deck = ship.def.size.tz * VK, c = Math.cos(ship.face), s = Math.sin(ship.face);
+  let x, y, h, v;
+  if (g.k === 'land') {   // a curve that leaves on the jet's own heading and meets the landing lane
+    const q = p * p, r = q * p, h0 = 2 * r - 3 * q + 1, h1 = r - 2 * q + p, h2 = 3 * q - 2 * r, h3 = r - q;
+    const d0 = 6 * q - 6 * p, d1 = 3 * q - 4 * p + 1, d3 = 3 * q - 2 * p;
+    const at = (i, f) => h0 * a[i] + h1 * L * f(a[2]) + h2 * b[i] + h3 * L * f(b[2]);
+    const go = (i, f) => d0 * a[i] + d1 * L * f(a[2]) - d0 * b[i] + d3 * L * f(b[2]);
+    x = at(0, Math.cos); y = at(1, Math.sin); v = Math.hypot(go(0, Math.cos), go(1, Math.sin)) / g.T;
+    h = Math.atan2(go(1, Math.sin), go(0, Math.cos));
+    j.alt = g.z + (deck - g.z) * p;
+  } else {
+    const q = g.k === 'cat' ? p * p : g.k === 'roll' ? p * (2 - p) : p * p * (3 - 2 * p);
+    x = a[0] + (b[0] - a[0]) * q; y = a[1] + (b[1] - a[1]) * q; h = a[2] + angDiff(b[2], a[2]) * q;
+    v = L / g.T * (g.k === 'cat' ? 2 * p : g.k === 'roll' ? 2 - 2 * p : 1);
+    j.alt = deck;
+  }
+  j.x = ship.x + c * x - s * y; j.y = ship.y + s * x + c * y;
+  j.face = ship.face + h; j.speedCur = v; j.moving = true;
+  return p >= 1;
+}
+
+function updateCarrierJet(j, dt) {
+  const ship = G.byId.get(j.carrier);
+  if (!ship || !ship.alive) { kill(j); return; }
+  const n = ship.wing.findIndex((s) => s.id === j.id), slot = ship.wing[n], deck = ship.def.size.tz * VK;
+  if (j.leg) {
+    if (!deckStep(j, ship, dt)) return;
+    const g = j.leg;
+    j.leg = null;
+    if (g.k === 'land') deckRun(j, 'roll', g.b, CV_DECK.stop, 0.6);
+    else if (g.k === 'roll') deckRun(j, 'taxi', g.b, CV_DECK.spots[n], 0.9);
+    else if (g.k === 'out' && j.sortie === ship.sortie) deckRun(j, 'cat', g.b, CV_DECK.cats[n].end);
+    else if (g.k === 'out') deckRun(j, 'taxi', g.b, CV_DECK.spots[n], 0.9);   // (called off before the shot)
+    else if (g.k === 'taxi') { slot.id = 0; slot.rearm = ship.def.wing.rearm; ship.apron |= 1 << n; j.alive = false; }
+    return;
+  }
+  const t = fogNow(j.team, j.target);
+  if (j.ammo && j.sortie === ship.sortie && t && ship.target && ship.target.id === t.id && wingTarget(ship, t)) {
+    j.target = t;
+    j.alt = Math.min(JET_ALT, j.alt + 48 * dt);
+    flyJet(j, t.x, t.y, dt);
+    const w = j.def.weapon;
+    if (!t.ghost && j.cd <= 0 && distTo(j, t) <= w.range) {
+      fireWeapon(j, w, t);
+      j.ammo--;
+      j.cd = w.rof;
+    }
+    return;
+  }
+  j.target = null;
+  // Home: past the ship on the near side, round astern, then in over the stern along the angled deck.
+  const c = Math.cos(ship.face), s = Math.sin(ship.face), dx = j.x - ship.x, dy = j.y - ship.y, d = Math.hypot(dx, dy);
+  const x = dx * c + dy * s, y = dy * c - dx * s, off = angDiff(j.face, ship.face + CV_LANE);
+  if (d < 170) j.homeT = (j.homeT || 0) + dt;
+  if ((x < -60 && d < 170 && Math.abs(off) < 1) || j.homeT > 5) {   // (5 s: never left circling a turning ship)
+    const a = [x, y, angDiff(j.face, ship.face)], b = CV_DECK.touch, T = Math.hypot(b[0] - x, b[1] - y) / 95 + 0.1;
+    ship.landT = Math.max(G.t + T, (ship.landT || 0) + 0.7);   // one at a time on the wires
+    deckRun(j, 'land', a, b, ship.landT - G.t);
+    return;
+  }
+  const turn = x > -50, ax = turn ? -75 : CV_DECK.touch[0], ay = turn ? (y < 0 ? -55 : 55) : 0;
+  if (d < 130) j.speedCur = Math.min(j.speedCur, 110);
+  j.alt = Math.max(deck, Math.min(j.alt, deck + d * 0.12));
+  flyJet(j, ship.x + c * ax - s * ay, ship.y + s * ax + c * ay, dt);
+}
+
 function updateUnit(u, dt) {
   u.cd = Math.max(0, u.cd - dt); u.cd2 = Math.max(0, u.cd2 - dt); u.fireT = Math.max(0, u.fireT - dt);
   if (u.twinNext && G.t >= u.twinNext) {   // the second barrel of a staggered twin gun
@@ -5337,6 +5652,8 @@ function updateUnit(u, dt) {
   u.moving = false;
   tickBurst(u, dt);
   tickStrafe(u, dt);
+  if (u.wing) serviceWing(u, dt);
+  if (u.carrier) { const ship = G.byId.get(u.carrier); jetAbove(u, () => updateCarrierJet(u, dt), ship ? ship.def.size.tz * VK : 0); return; }
   if (u.cls === 'air' && u.def.fly === 'jet') { jetAbove(u, () => (u.def.scripted ? updateFlight(u, dt) : updateAir(u, dt))); return; }
   if (u.def.scripted) { updateFlight(u, dt); return; }
   if (u.chute > 0) { u.chute -= dt; if (u.chute <= 0) landChute(u); return; }
@@ -5387,6 +5704,15 @@ function updateUnit(u, dt) {
       } else u.target = o.target;
     } else if (o.type !== 'move' && u.cstance === 'holdfire' && !explicitFire(u)) {
       u.target = null;   // (Hold Fire: nothing unless told)
+    } else if (u.wing && o.type !== 'move' && !wingLeft(u)) {   // no jets: it waits for its next order
+      u.target = null;
+      if (o.type === 'hunt') setGuard(u);
+    } else if (u.wing && o.type !== 'move') {
+      // Search from the air, without the hull's water reach or line of fire.
+      const src = { kind: 'unit', cls: 'air', team: u.team, x: u.x, y: u.y, def: UNIT_DEFS[u.def.wing.type] };
+      if (!u.target) u.target = acquire(src, u.def.wing.range, [src.def.weapon], (e) => wingTarget(u, e));
+      if (!u.target && o.type === 'hunt' && u.cstance !== 'hold') shipHuntStep(u);
+      else if (!u.target && o.type === 'guard' && !u.dest && !u.needPath && Math.hypot(u.x - o.x, u.y - o.y) > CELL) goTo(u, o.x, o.y);
     } else if (o.type !== 'move') {
       // Stance (setStance): Hold Position only within its weapons' reach; Aggressive follows further.
       const stHold = u.cstance === 'hold' && !explicitFire(u), stAgg = u.cstance === 'aggressive' && o.type === 'guard' && !o.hold;
@@ -5447,7 +5773,8 @@ function updateUnit(u, dt) {
   if (o.type === 'move') {
     if (followPath(u, dt) && !u.needPath && !(u.homeward && recoverPilot(u)) && !u.homeward) { const drop = o.drop; setGuard(u); if (drop) commandUnload([u]); }   // (drop: UNLOAD AT, commandUnloadAt)
   } else if (u.target) {
-    engage(u, u.target, dt);
+    if (u.wing) launchWing(u, u.target, dt);
+    else engage(u, u.target, dt);
   } else if (u.waitLeader > G.t) {
     // holding for the squad's leader (aiLeader): stays put, fights if anything turns up
   } else {
@@ -5484,7 +5811,7 @@ function engage(u, t, dt) {
     if (fogUnitHidden(u.team, t)) { fogLoseUnit(u); return; }
     u.order.seen = { x: Math.round(t.x), y: Math.round(t.y) };
   } else if (fogUnitHidden(u.team, t)) { u.target = null; return; }
-  if (fogBlocks(u.team, t)) {   // (R2: an enemy structure out of sight: ordered at it, to where it was seen; never fired on unseen)
+  if (fogBlocks(u.team, t) || (u.type === 'mbship' && !inLiveSight(u.team, t))) {   // (R2: an enemy structure out of sight: ordered at it, to where it was seen; never fired on unseen)
     if (!(u.order && u.order.type === 'attack' && u.order.target === t)) { u.target = null; return; }
     if (!u.needPath && (!u.dest || Math.hypot(u.dest.x - t.x, u.dest.y - t.y) > 40)) goTo(u, t.x, t.y);
     followPath(u, dt);
@@ -5518,8 +5845,23 @@ function engage(u, t, dt) {
   }
   // In reach but behind a cliff: a unit that picked it itself lets it go; ordered at it (or at a structure), it goes round
   // (u.round: the target it is going round to, so the way round taking it out of reach does not turn it back).
-  if (w.minRange && d < w.minRange) {   // inside its dead zone (the Sandstorm): ordered at it, it backs off to firing distance; else it lets it go
+  if (w.minRange && d < w.minRange) {   // inside its dead zone: ordered at it, it backs off to firing distance; else it lets it go
     if (!(u.order && u.order.type === 'attack' && u.order.target === t) && u.dzT !== t.id) { u.target = null; return; }
+    if (u.def.naval) {
+      // Back into nearby water, measuring the dead zone from the target's edge. Allow for arrival tolerance.
+      if (!u.needPath && (!u.dest || distTo(u.dest, t) < w.minRange)) {
+        const body = shipBody(u), c = cellOfPos(u.x, u.y), r = Math.ceil(w.minRange / CELL) + 2;
+        let best = null, nearest = Infinity;
+        for (let y = cellY(c) - r; y <= cellY(c) + r; y++) for (let x = cellX(c) - r; x <= cellX(c) + r; x++) {
+          if (!inMap(x, y) || !navFree(idx(x, y)) || navCells().body[idx(x, y)] !== body) continue;
+          const p = cellCenter(idx(x, y)), travel = Math.hypot(p.x - u.x, p.y - u.y);
+          if (travel < nearest && distTo(p, t) >= w.minRange + CELL / 2) { best = p; nearest = travel; }
+        }
+        if (best) goTo(u, best.x, best.y);
+      }
+      followPath(u, dt);
+      return;
+    }
     const a = Math.atan2(u.y - t.y, u.x - t.x), R = w.minRange + CELL * 2;
     for (const k of [0, 0.6, -0.6, 1.2, -1.2]) {
       const x = t.x + Math.cos(a + k) * R, y = t.y + Math.sin(a + k) * R;
@@ -6117,10 +6459,10 @@ function hillTop() {
   if (hgtTopOf !== H) { hgtTopOf = H; hgtTop = 0; for (let i = 0; i < H.length; i++) if (H[i] > hgtTop) hgtTop = H[i]; }
   return hgtTop;
 }
-function jetAbove(u, fly) {
+function jetAbove(u, fly, deck = 0) {   // (deck: the height it takes off from, a carrier's flight deck)
   if (u.altB !== undefined && u.alt === u.altD) u.alt = u.altB;   // (alt set anywhere else since: taken as the plain height)
   fly();
-  const b = u.alt || 0, k = Math.max(0, Math.min(1, b / JET_ALT));
+  const b = u.alt || 0, k = Math.max(0, Math.min(1, (b - deck) / (JET_ALT - deck)));
   u.altB = b;
   u.alt = u.altD = b + (k > 0 ? Math.max(0, hillTop() - hgtAt(u.x, u.y, true)) * VK * jetHill() * k : 0);
 }
@@ -8083,7 +8425,7 @@ function sightOf(e) {
 // Both sides uncover the map the same way, each into its own G.fog; only G.seen is drawn.
 function revealAround() {
   for (const e of G.entities) {
-    if (!e.alive || (e.def && e.def.scripted)) continue;   // support planes reveal nothing on the way (see damage)
+    if (!e.alive || (e.def && e.def.scripted && !e.carrier)) continue;   // support planes reveal nothing on the way (see damage)
     let rad = sightOf(e);
     const sh = G.hgt ? standH(e) : null;
     if (sh) rad += HG_SIGHT * sh / HG_MAX;   // from a hilltop, further
@@ -8265,7 +8607,7 @@ const STANCES = ['aggressive', 'guard', 'hold', 'holdfire'];
 const stanceOf = (u) => u.cstance || 'guard';
 const stanceKeeps = (u) => u.cstance === 'hold' || u.cstance === 'holdfire';
 const explicitFire = (u) => u.order.type === 'attack' || (u.order.type === 'guard' && !!u.order.amove) || (u.order.type === 'hunt' && !!u.manual);
-const holdReach = (u) => Math.max(u.def.weapon ? wRange(u, u.def.weapon) : 0, u.def.weapon2 ? wRange(u, u.def.weapon2) : 0);
+const holdReach = (u) => u.def.wing ? u.def.wing.range : Math.max(u.def.weapon ? wRange(u, u.def.weapon) : 0, u.def.weapon2 ? wRange(u, u.def.weapon2) : 0);
 function setStance(units, stance) {
   if (!Array.isArray(units) || !STANCES.includes(stance)) return;
   for (const u of units) {
@@ -8308,7 +8650,10 @@ function controlTidy(team) {
   if (team.isAI) return;
   for (const u of unitsOf(team.id)) { if (u.manual && u.reserve) u.reserve = false; if (u.staged && playerHeld(u)) u.staged = false; }
 }
-function takeOver(u, from) { if (!G.teams[u.team].isAI) { u.manual = true; u.manualFrom = from; u.reserve = false; u.staged = false; u.idleSince = undefined; } }
+function takeOver(u, from) {
+  if (u.wing) u.sortie++;   // recall even when the new order names the same target
+  if (!G.teams[u.team].isAI) { u.manual = true; u.manualFrom = from; u.reserve = false; u.staged = false; u.idleSince = undefined; }
+}
 // A task the game ended on its own (nothing known to hunt, a route given up): an auto unit goes back to wait at the base; a
 // held one stays the player's and waits where it is for its next order (so does one on a hold stance).
 function standDown(u) {
@@ -8358,6 +8703,11 @@ function commandMove(units, x, y) {
   sorted.forEach((u, i) => {
     const s = spots[i];
     u.target = null; u.staged = false; u.defending = false; u.homeward = false; takeOver(u, 'move');
+    if (u.def.wing) {   // onto a Naval Yard: alongside it
+      const b = ENT('bld').find((e) => isYardOf(u, e) && x >= e.cx * CELL && x < (e.cx + e.w) * CELL && y >= e.cy * CELL && y < (e.cy + e.h) * CELL);
+      if (b && (u.dock && u.dock.id === b.id && u.dock.st === 'moored' || dockShip(u, b))) return;
+      if (b) { const d = Math.hypot(u.x - b.x, u.y - b.y) || 1, r = Math.min(d, CELL * 6); s.x = b.x + (u.x - b.x) / d * r; s.y = b.y + (u.y - b.y) / d * r; }   // every side taken: it waits a little way off
+    }
     if (u.def.harvester) {
       const c = cellOfPos(x, y);
       if (G.ore[c] > 0) { u.hcell = c; u.hs = 'seek'; u.field = fieldAt(c) || u.field; u.fieldPick = !!fieldAt(c); goTo(u, x, y); }   // sent to a field: it keeps coming back until the field is bare
@@ -8448,7 +8798,7 @@ function trailArmy(u, o) {
 // the spot like a Guard order once there. A Guard with hold, so the auto logic (Auto Attack, base defence, the Ally
 // button) leaves them be.
 // Armed aircraft go too: a Guard on the spot (as commandGuard), so they fly there, fight whatever is about it and stay.
-const canAttackMove = (u) => u.alive && u.kind === 'unit' && !u.def.harvester && !u.def.lift && !u.def.scripted && !u.inHouse && !u.chute && !!(u.def.weapon || u.def.demo);
+const canAttackMove = (u) => u.alive && u.kind === 'unit' && !u.def.harvester && !u.def.lift && !u.def.scripted && !u.inHouse && !u.chute && !!(u.def.weapon || u.def.wing || u.def.demo);
 function commandAttackMove(units, x, y) {
   const air = units.filter((u) => canAttackMove(u) && u.cls === 'air');
   if (air.length) commandGuard(air, x, y);
@@ -8518,6 +8868,8 @@ function shipSeparate(ships) {
   const H = ships.map(hull);
   for (let i = 0; i < ships.length; i++) for (let j = i + 1; j < ships.length; j++) {
     const a = ships[i], o = ships[j], A = H[i], B = H[j];
+    if (atBerth(a) && atBerth(o) && a.dock.id === o.dock.id) continue;   // (on two sides of one yard: closer than SHIP_GAP at the corner, but clear)
+    if ((atBerth(a) && o.squeezeT > G.t) || (atBerth(o) && a.squeezeT > G.t)) continue;   // (one that cannot get past a moored ship: followPath's squeeze)
     if (Math.abs(o.x - a.x) > A.reach + B.reach || Math.abs(o.y - a.y) > A.reach + B.reach) continue;
     // the closest points of the two hull lines (the nearer of the four end-to-line distances: exact unless the lines cross)
     let best = null;
@@ -8537,7 +8889,7 @@ function shipSeparate(ships) {
     if (best.d < 0.01) { nx = o.x - a.x; ny = o.y - a.y; if (Math.hypot(nx, ny) < 0.01) { nx = Math.random() - 0.5; ny = Math.random() - 0.5; } }
     const n = Math.hypot(nx, ny); nx /= n; ny /= n;
     const push = Math.min(4, (rr - best.d) * 0.5);
-    const wa = a.moving ? 0.5 : 1, wo = o.moving ? 0.5 : 1, ws = wa + wo;
+    const wa = atBerth(a) ? 0.02 : a.moving ? 0.5 : 1, wo = atBerth(o) ? 0.02 : o.moving ? 0.5 : 1, ws = wa + wo;
     tryMove(a, -nx * push * 2 * wa / ws, -ny * push * 2 * wa / ws); tryMove(o, nx * push * 2 * wo / ws, ny * push * 2 * wo / ws);
   }
 }

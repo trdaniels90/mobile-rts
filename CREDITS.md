@@ -122,7 +122,14 @@ from an AI-generated reference picture supplied by a contributor. The picture it
 
 ## Ships and naval structures (contributor's change by JGFortanelli)
 
-The Naval Yard, Submarine Pen, Transports, Gunboat, Destroyer and Submarine are original voxel models written in code
+The Naval Yard, Submarine Pen, Transports, Gunboat, Destroyer, Submarine and Missile Battleship are original voxel models written in code
 (`src/models.js`: `navyard`, `subpen`, `shipModel`, `shipTurret`), drawn for this game in the style of its other units.
 No outside art or reference pictures were used. Their numbers follow OpenRA's Red Alert rules (GPL), as for the other
 units. The torpedo and depth-charge sounds are synthesized in `src/audio.js`.
+
+The Missile Battleship's voxel model and Portrait Studio model were made with OpenAI Codex for this game. Its ship and missile figures
+come from OpenRA's Red Alert rules (CA, MSUB and SubMissile, including the Versus values).
+
+The Allied Aircraft Carrier and Carrier Jet use original voxel models and a portrait designed in code with OpenAI Codex
+for this game (`src/models.js` and `tools/portrait-studio/models/cvship_hd.py`). The balance reference is the carrier
+and its aircraft in [OpenRA's RA2 mod](https://github.com/OpenRA/ra2) (rules and weapons), with a custom carrier cost.
