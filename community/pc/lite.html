@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coldwater Lite · Red Horizon PC playtest</title>
+<meta name="theme-color" content="#101618">
+<style>
+*{box-sizing:border-box}body{background:#0f1518;color:#f5f3e8;font:16px system-ui,sans-serif;margin:0;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;outline:0}main{position:fixed;inset:0;display:grid;align-content:end;background:linear-gradient(0deg,#090f12 4%,#090f12ed 23%,#090f1208 95%),url('valley.jpg') center/cover;padding:6vmin 7vw}
+main[hidden],button[hidden]{display:none}header{position:absolute;top:5vh;left:7vw;right:7vw;display:flex;justify-content:space-between;font-size:14px}a{color:inherit}
+b{letter-spacing:.16em;border-left:5px solid #ee4038;padding-left:12px}small{font:bold 13px monospace;letter-spacing:.18em;color:#e7bc73}
+h1{font-size:clamp(2.6rem,7.5vw,7.3rem);line-height:1;margin:12px 0 20px;letter-spacing:-.055em}
+p{max-width:680px;color:#d3dcda;line-height:1.5;margin:0 0 1em}section{max-width:650px;display:flex;align-items:center;justify-content:space-between;font-size:14px}
+progress{display:block;margin:12px 0 24px;width:min(650px,100%);height:7px;border:none;background:#4b5254;accent-color:#e4b674}progress::-webkit-progress-bar{background:#4b5254}progress::-webkit-progress-value{background:#e4b674}
+footer{color:#9eadab;font:13px monospace;line-height:1.6}button{font:inherit;padding:10px 24px;color:white;background:#bb332a;border:0;cursor:pointer;margin-bottom:12px;width:fit-content}
+[hidden]{display:none!important}#choices{display:flex;gap:10px;flex-wrap:wrap;margin:1.2em 0 .6em}#choices button{font-size:17px;background:#142329eb;color:#eee;text-align:left;border:1px solid #809193;border-left:4px solid #dcaf65;transition:background .15s;padding:.8em 1.2em;min-width:225px}#choices button:hover,#choices button:focus-visible{background:#284952}#choices span{font:14px system-ui;display:block;color:#ccdadb;margin-top:5px}#quality{display:block;margin:0 0 1em;accent-color:#e7bc73;font-size:14px}#note{font-size:14px;color:#ffdda5}#status{max-width:680px}main{overflow-y:auto}#windows{color:#e7bc73;font-weight:bold}footer{margin-top:8px}#retry{margin-top:10px}
+@media(max-height:500px){main{align-content:start;padding:3vh 5vw;display:block}header{position:static}h1{font-size:32px;margin:6px 0}footer{display:none}#choices{margin:5px 0}#choices button{font-size:14px;padding:8px;min-width:0}#version{display:none}}
+</style></head>
+<body><div hidden id="meter" style="position:fixed;top:12%;right:6px;z-index:10;color:white;background:#0b141cdd;font:12px monospace;padding:5px 8px;pointer-events:none"></div><canvas id="canvas" tabindex="0" aria-label="Coldwater RTS"></canvas>
+<main id="cover"><header><b>RED HORIZON</b><a href="../">Back to community</a></header>
+<small id="version">WEB LITE 01</small><h1>Coldwater</h1>
+<div id="select"><p>Autumn 1989 &nbsp; / &nbsp; Central Europe &nbsp; / &nbsp; 2 vs 2</p>
+<div id="choices"><button id="vp">1 &nbsp; Victory Points<span>Hold the towns. Start with 200 points.</span></button>
+<button id="classic">2 &nbsp; Annihilation<span>Destroy the enemy command bases.</span></button></div>
+<div id="quality"><input hidden checked type="checkbox" id="fast">Very Low · 960 × 540 max · 30 FPS cap · Shorter view distance</div>
+<p id="note" role="status"></p></div>
+<div id="status" hidden><section><span id="state" role="status">Choose a mode</span><span id="amount"></span></section>
+<progress id="bar" max="100" value="0"></progress>
+<button hidden id="retry" onclick="location.reload()">Try again</button>
+</div><footer>WASD &nbsp; Pan &nbsp; / &nbsp; Q E &nbsp; Rotate &nbsp; / &nbsp; Middle drag &nbsp; Look around<br>Wheel &nbsp; Zoom &nbsp; / &nbsp; Double Backspace &nbsp; Reset view<br>Left drag &nbsp; Select &nbsp; / &nbsp; Right-click &nbsp; Advance</footer></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id);
+let failed=false,started=false,ready=false,last='Menu',timer;
+function record(stage){
+ last=stage;
+ try{sessionStorage.setItem('coldwater-lite-stage',stage)}catch{}
+}
+function state(msg){
+ if(failed)return;
+ el('state').textContent=msg;record(msg);
+ if(!ready){
+  clearTimeout(timer);timer=setTimeout(()=>{
+   el('retry').hidden=false;
+   el('state').textContent='Still waiting at '+last+'. Please wait or retry.';
+  },90000);
+ }
+}
+function fail(e){
+ if(failed)return;
+ failed=true;clearTimeout(timer);console.error(e);
+ el('cover').hidden=false;el('select').hidden=true;el('status').hidden=false;
+ el('state').textContent=(e.message||String(e))+'  Last step — '+last;
+ el('bar').hidden=true;el('retry').hidden=false;el('amount').textContent='';
+}
+function output(...parts){
+ console.log(...parts);
+ const msg=parts.join(' ');
+ if(!msg.startsWith('Coldwater • ')||failed||ready)return;
+ if(msg.endsWith('Scene ready')){
+  state('Drawing the battlefield…');
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   if(failed)return;
+   clearTimeout(timer);ready=true;record('In match');
+   el('cover').hidden=true;canvas.focus();
+   const m=el('meter'),load=((performance.now()-window.t0)/1000).toFixed(1);
+   m.hidden=false;
+   setInterval(()=>m.textContent='LITE 01 · '+(window.liteFPS??'…')+' FPS · '+load+'s load',500);
+  }));
+ }else state(msg.slice(12)+'…');
+}
+const canvas=el('canvas');
+canvas.addEventListener('pointerdown',e=>{if(e.button===1)canvas.setPointerCapture(e.pointerId)});
+for(const type of ['mousedown','auxclick'])canvas.addEventListener(type,e=>{if(e.button===1)e.preventDefault()});
+const params=new URLSearchParams(location.search);
+let fast=true;
+try{
+ const probe=document.createElement('canvas').getContext('webgl2');
+ if(probe){
+  const info=probe.getExtension('WEBGL_debug_renderer_info');
+  const name=info?probe.getParameter(info.UNMASKED_RENDERER_WEBGL):'';
+  if(/SwiftShader|llvmpipe|software|WARP|Microsoft Basic Render/i.test(name)){
+   el('note').textContent='Software rendering detected. Enable hardware acceleration and restart your browser for smoother play.';
+   fast=true;
+  }
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
+ }
+ let old=sessionStorage.getItem('coldwater-lite-stage');
+ if(old&&old!=='In match'&&old!=='Menu'){
+  fast=true;el('note').textContent+=' Previous session stopped during '+old+'. Performance mode selected.';
+ }
+}catch{}
+el('fast').checked=fast;
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail(Error('Graphics context lost. Close this tab.'))});
+window.addEventListener('error',e=>{if(started&&e.error)fail(e.error)});
+window.addEventListener('unhandledrejection',e=>{if(started)fail(e.reason||Error('Startup interrupted.'))});
+let fit=fast||new URLSearchParams(location.search).get('native')!=='1';
+function sizeGame(){
+ const ratio=Math.min(window.devicePixelRatio||1,(fast?960:960)/innerWidth,(fast?540:540)/innerHeight);
+ const w=Math.max(2,Math.round(innerWidth*ratio)),h=Math.max(2,Math.round(innerHeight*ratio));
+ if(canvas.width!==w)canvas.width=w;
+ if(canvas.height!==h)canvas.height=h;
+}
+if(fit){
+ sizeGame();
+ let timer;
+ addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(sizeGame,100)});
+}
+canvas.oncontextmenu=e=>e.preventDefault();
+async function launch(){
+ if (!window.WebAssembly||!window.DecompressionStream||!window.crypto?.subtle)throw Error('Open this page in an up-to-date desktop browser over HTTPS.');
+ if(!window.WebGL2RenderingContext)throw Error('WebGL 2 is unavailable. Enable hardware acceleration in your desktop browser.');
+ const req=await fetch('lite.json',{cache:'no-store'});
+ if(!req.ok)throw Error('Could not load the current release.');
+ const info=await req.json();
+ if(info.webRevision!=='28p')throw Error('The browser update is still arriving. Please reload shortly.');
+ el('version').textContent='WEB LITE 01    /    '+info.version+(fast?'    /    PERFORMANCE':'');
+ let loaded=0;
+ const total=info.size;
+ async function part(hash,size){
+  const url=hash+'.bin';
+  let problem;
+  for(let attempt=0;attempt<3;attempt++){
+   try{
+    const r=await fetch(url,{cache:attempt?'reload':'force-cache'});
+    if(!r.ok)throw Error('File unavailable');
+    const bytes=await r.arrayBuffer();
+    if(bytes.byteLength!==size)throw Error('Incomplete file');
+    const sha=await crypto.subtle.digest('SHA-256',bytes);
+    if(Array.from(new Uint8Array(sha),v=>v.toString(16).padStart(2,'0')).join('')!==hash)throw Error('File changed');
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const raw=await new Response(stream).arrayBuffer();
+    loaded+=size;el('bar').value=100*loaded/total;
+    el('amount').textContent=Math.round(loaded/1e6)+' / '+Math.round(total/1e6)+' MB';
+    return raw;
+   }catch(e){problem=e;await new Promise(r=>setTimeout(r,700*(attempt+1)))}
+  }
+  throw Error('Could not load the playtest. '+problem.message+'. Please retry.');
+ }
+ async function unpack(spec){
+  const data=new Uint8Array(spec.size);
+  let n=0;
+  async function worker(){
+   while(n<spec.parts.length){
+    const [hash,start,len,size]=spec.parts[n++];
+    const buf=await part(hash,size);
+    if(buf.byteLength!==len)throw Error('Could not unpack the playtest.');
+    data.set(new Uint8Array(buf),start);
+   }
+  }
+  await Promise.all(Array.from({length:4},worker));return data;
+ }
+ if(!/^[0-9a-f]{16}\.js$/.test(info.glue))throw Error('Unexpected build version.');
+ await new Promise((ok,no)=>{const script=document.createElement('script');script.src=info.glue;script.onload=ok;script.onerror=()=>no(Error('Could not load the engine.'));document.head.append(script)});
+ state('Loading engine and terrain…');
+ window.coldwaterEngine=async()=>new Response(await unpack(info.files.wasm),{headers:{'Content-Type':'application/wasm'}});
+ const engine=new Engine({onPrint:output,onPrintError:(...a)=>{
+  console.error(...a);
+  if(/script error|failed to compile|out of memory|texture bank failed|aborted|webgl 2.*unavailable/i.test(a.join(' ')))fail(Error('Game initialization failed. Check hardware acceleration and retry.'));
+ },executable:'game',canvas,canvasResizePolicy:fit?0:2,focusCanvas:true,args:['--main-pack','game.pck'],onExit:()=>fail(Error('Playtest closed.'))});
+ state('Preparing the engine…');
+ await engine.init('game');
+ window.coldwaterEngine=null;
+ state('Loading the battlefield…');
+ await engine.preloadFile(await unpack(info.files.pck),'game.pck');
+ state('Preparing the battlefield…');el('amount').textContent='';el('bar').removeAttribute('value');
+ await new Promise(r=>setTimeout(r,120));
+ await engine.start();
+}
+function begin(mode){
+ if(started)return;
+ window.t0=performance.now();started=true;window.rhMode=mode;fast=el('fast').checked;window.rhEconomy=fast;
+ if(fast)fit=true;
+ if(fit)sizeGame();
+ el('select').hidden=true;el('status').hidden=false;state('Checking for updates…');
+ launch().catch(fail);
+}
+for(const mode of ['vp','classic'])el(mode).onclick=()=>begin(mode);
+document.addEventListener('keydown',e=>{
+ if(!started&&!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&['1','2'].includes(e.key))begin(e.key==='1'?'vp':'classic');
+});
+</script></body></html>
+
