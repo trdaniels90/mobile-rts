@@ -4,6 +4,17 @@
 // version when it is next opened or brought back to the front, and offers to restart into it.
 // The What's New page on the menu shows them all.
 const RELEASES = [
+  { v: '2026.12.30', date: '30 December 2026', title: 'Battleships and carriers', groups: [
+    ['New', [
+      'Soviet Missile Battleship ($2,400, by JGFortanelli): four heavy missiles a salvo, from 3 to 16 cells away. It cannot fire at aircraft or at anything close to its hull, so give it an escort. Needs a Submarine Pen and a Tech Center.',
+      'Allied Aircraft Carrier ($2,600, by JGFortanelli): three jets that take off from its deck, strike up to 20 cells away and land back aboard. Needs a Naval Yard and a Tech Center.',
+      'A carrier has eight jets in all, three on the deck and five spare. When they are shot down, tap a Naval Yard: the ship pulls up along a free side and takes on a new jet every 8 seconds, free.',
+      'The computer builds both ships on Normal and Hard, and builds more anti-air once it has seen a carrier.',
+    ]],
+    ['Changed', [
+      'Fighters parked at an Airfield take off against carrier jets near their base, as they do against other aircraft.',
+    ]],
+  ] },
   { v: '2026.12.25', date: '25 December 2026', title: 'Five maps with a new look', groups: [
     ['New', [
       'A new look for A Bridge Too Far, Three Crossings, Lakeside, Crossroads Village and Heron Fen (by JGFortanelli). Except for A Bridge Too Far, their layouts are unchanged.',
